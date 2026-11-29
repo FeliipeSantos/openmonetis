@@ -108,6 +108,7 @@ export const installmentsRepository = {
         cardAccountId: cardAccounts.id,
         cardAccountName: cardAccounts.name,
         cardAccountLogo: cardAccounts.logo,
+        anticipatedFromPeriod: installmentAnticipationItems.originalPeriod,
       })
       .from(transactions)
       .innerJoin(
@@ -137,6 +138,14 @@ export const installmentsRepository = {
           eq(invoices.userId, userId),
           eq(invoices.cardId, transactions.cardId),
           eq(invoices.period, transactions.period),
+        ),
+      )
+      // One row at most: an installment belongs to a single anticipation.
+      .leftJoin(
+        installmentAnticipationItems,
+        and(
+          eq(installmentAnticipationItems.transactionId, transactions.id),
+          eq(installmentAnticipationItems.userId, userId),
         ),
       )
       .where(
@@ -212,6 +221,7 @@ export const installmentsRepository = {
           accountId: row.transactionAccountId ?? row.cardAccountId,
           accountName: row.transactionAccountName ?? row.cardAccountName,
           accountLogo: row.transactionAccountLogo ?? row.cardAccountLogo,
+          anticipatedFromPeriod: row.anticipatedFromPeriod,
         },
       ];
     });

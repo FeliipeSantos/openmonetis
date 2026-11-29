@@ -16,6 +16,7 @@ import { EstablishmentLogo } from "@/features/establishments/components/establis
 import { formatPeriod } from "@/lib/period-presentation";
 import { cn } from "@/lib/utils";
 import {
+  formatAnticipatedInstallments,
   formatInstallmentDate,
   installmentPaymentMethodLabels,
   installmentSeriesStatusLabels,
@@ -55,7 +56,6 @@ export function InstallmentGroupCard({
     .filter((installment) => installment.status === "pending")
     .sort((left, right) => left.installmentNumber - right.installmentNumber);
   const pendingIds = pendingInstallments.map((installment) => installment.id);
-  const nextInstallment = pendingInstallments[0];
   const selectedInGroup = pendingIds.filter((id) => selectedIds.has(id)).length;
   const allPendingSelected = pendingIds.length > 0 && selectedInGroup === pendingIds.length;
   const destinationName =
@@ -99,6 +99,11 @@ export function InstallmentGroupCard({
                 <h3 className="min-w-0 truncate font-medium">{group.name}</h3>
                 {completed ? (
                   <Badge variant="secondary">{installmentSeriesStatusLabels.completed}</Badge>
+                ) : null}
+                {group.anticipatedInstallmentCount > 0 ? (
+                  <Badge className="bg-brand/10 text-brand-strong" variant="secondary">
+                    {formatAnticipatedInstallments(group.anticipatedInstallmentCount)}
+                  </Badge>
                 ) : null}
                 {selectedInGroup > 0 ? (
                   <Badge className="bg-teal/10 text-teal" variant="secondary">
@@ -183,19 +188,21 @@ export function InstallmentGroupCard({
             <ReportRowFact
               label={group.overdueInstallmentCount > 0 ? "Em atraso desde" : "Próxima"}
             >
-              {nextInstallment ? (
+              {group.nextPeriod ? (
                 <>
                   <span
                     className={cn("block", group.overdueInstallmentCount > 0 && "text-destructive")}
                   >
-                    {nextInstallment.dueDate
-                      ? formatInstallmentDate(nextInstallment.dueDate)
-                      : formatPeriod(nextInstallment.period, true)}
+                    {group.nextDueDate
+                      ? formatInstallmentDate(group.nextDueDate)
+                      : formatPeriod(group.nextPeriod, true)}
                   </span>
-                  <MoneyValue
-                    amount={nextInstallment.amount}
-                    className="text-muted-foreground text-xs"
-                  />
+                  <span className="text-muted-foreground text-xs">
+                    <MoneyValue amount={group.nextAmount} />
+                    {group.nextInstallmentCount > 1
+                      ? ` · ${group.nextInstallmentCount} parcelas`
+                      : null}
+                  </span>
                 </>
               ) : (
                 <span className="text-muted-foreground">Nenhuma</span>

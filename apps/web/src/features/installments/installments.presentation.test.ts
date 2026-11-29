@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   compactInstallmentsSearch,
+  formatAnticipatedInstallments,
   resolveInstallmentsSearch,
   validateInstallmentsSearch,
 } from "./installments.presentation";
@@ -35,4 +36,9 @@ test("invalid installments filters fall back to defaults and defaults stay out o
     card: undefined,
     q: undefined,
   });
+});
+
+test("the anticipated installments badge agrees in number", () => {
+  assert.equal(formatAnticipatedInstallments(1), "1 parcela antecipada");
+  assert.equal(formatAnticipatedInstallments(8), "8 parcelas antecipadas");
 });

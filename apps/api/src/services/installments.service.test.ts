@@ -88,6 +88,60 @@ test("installment report uses only the admin person's allocation", async () => {
   assert.equal(report.summary.lastInstallmentPeriod, "2026-11");
 });
 
+test("anticipated installments are reported and end in the month they moved to", async () => {
+  const list = async (rows: InstallmentReportRow[]) =>
+    createInstallmentsService(
+      repository(async () => rows),
+      () => "2026-08",
+    ).list(userId, {});
+  const anticipated = (number: number, from: string, to: string) => ({
+    ...installment(number, to),
+    anticipatedFromPeriod: from,
+  });
+
+  const all = await list([
+    installment(1, "2026-09"),
+    anticipated(2, "2026-10", "2026-09"),
+    anticipated(3, "2026-11", "2026-09"),
+  ]);
+  const group = all.groups[0];
+  assert.equal(group?.anticipatedInstallmentCount, 2);
+  assert.equal(group?.endPeriod, "2026-09");
+  assert.equal(all.summary.lastInstallmentPeriod, "2026-09");
+  assert.deepEqual(
+    [group?.nextPeriod, group?.nextAmount, group?.nextInstallmentCount],
+    ["2026-09", 150, 3],
+  );
+  assert.deepEqual(
+    group?.installments.map((item) => item.anticipatedFromPeriod),
+    [null, "2026-10", "2026-11"],
+  );
+  // Anticipating is not paying: they stay due on the invoice they moved to.
+  assert.equal(group?.paidInstallmentCount, 0);
+  assert.equal(group?.pendingAmount, 150);
+
+  const onlyLast = await list([
+    installment(1, "2026-09"),
+    installment(2, "2026-10"),
+    anticipated(3, "2026-11", "2026-09"),
+  ]);
+  assert.equal(onlyLast.groups[0]?.endPeriod, "2026-10");
+  assert.equal(onlyLast.groups[0]?.nextAmount, 100);
+
+  const regular = await list([
+    installment(1, "2026-09"),
+    installment(2, "2026-10"),
+    installment(3, "2026-11"),
+  ]);
+  assert.equal(regular.groups[0]?.anticipatedInstallmentCount, 0);
+  assert.equal(regular.groups[0]?.nextAmount, 50);
+  assert.equal(regular.groups[0]?.endPeriod, "2026-11");
+
+  // With an installment missing, the end is still projected from the first one.
+  const incomplete = await list([installment(1, "2026-09"), installment(2, "2026-10")]);
+  assert.equal(incomplete.groups[0]?.endPeriod, "2026-11");
+});
+
 test("upcoming months and overview stay complete when the list is filtered", async () => {
   const service = createInstallmentsService(
     repository(async () => [

@@ -154,6 +154,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Alterado
 
+- Despesas parceladas: a compra informa quantas parcelas foram antecipadas, e os detalhes mostram de
+  que mês cada uma veio. "Próxima" soma as parcelas cobradas juntas e "Termina em" usa o mês real da
+  última parcela.
 - Exportar em Lançamentos segue a tela: cada cartão sai como uma linha "Fatura", na mesma ordem, e
   uma fatura paga em parte sai só com o valor que falta. Com filtro ativo, e na fatura do cartão ou
   no extrato da conta, os lançamentos continuam um a um.

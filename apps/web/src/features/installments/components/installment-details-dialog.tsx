@@ -132,6 +132,11 @@ export function InstallmentDetailsDialog({
                       {installment.isDueInReferencePeriod ? (
                         <Badge variant="secondary">Neste mês</Badge>
                       ) : null}
+                      {installment.anticipatedFromPeriod ? (
+                        <Badge className="bg-brand/10 text-brand-strong" variant="secondary">
+                          Antecipada de {formatPeriod(installment.anticipatedFromPeriod, true)}
+                        </Badge>
+                      ) : null}
                     </div>
                     <p className="mt-0.5 flex items-center gap-1 text-muted-foreground text-xs">
                       {installment.dueDate ? (

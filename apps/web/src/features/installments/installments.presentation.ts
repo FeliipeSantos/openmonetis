@@ -72,6 +72,11 @@ export const installmentPaymentMethodLabels = {
   bank_transfer: "Transferência bancária",
 } as const;
 
+/** "8 parcelas antecipadas". */
+export function formatAnticipatedInstallments(count: number) {
+  return count === 1 ? "1 parcela antecipada" : `${count} parcelas antecipadas`;
+}
+
 export const installmentSeriesStatusLabels = {
   open: "Em andamento",
   completed: "Quitada",

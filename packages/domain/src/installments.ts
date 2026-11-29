@@ -60,6 +60,8 @@ export type InstallmentReportRow = {
   accountId: string | null;
   accountName: string | null;
   accountLogo: string | null;
+  /** Month the installment was due in before being anticipated; null when it was not. */
+  anticipatedFromPeriod?: string | null;
 };
 
 export type InstallmentQuoteItem = Pick<
@@ -106,6 +108,7 @@ export type InstallmentDetailCalculation = {
   dueDate: string | null;
   status: InstallmentPaymentStatus;
   isDueInReferencePeriod: boolean;
+  anticipatedFromPeriod: string | null;
 };
 
 export type InstallmentGroupCalculation = {
@@ -130,6 +133,10 @@ export type InstallmentGroupCalculation = {
   progressPercentage: number;
   nextDueDate: string | null;
   nextPeriod: string | null;
+  /** Everything pending in `nextPeriod`: anticipated installments are charged together. */
+  nextAmount: number;
+  nextInstallmentCount: number;
+  anticipatedInstallmentCount: number;
   endPeriod: string | null;
   status: InstallmentSeriesStatus;
   personId: string;
@@ -743,6 +750,7 @@ function calculateGroup(
       dueDate: getEffectiveDueDate(row),
       status: paid ? ("paid" as const) : ("pending" as const),
       isDueInReferencePeriod: row.period === referencePeriod,
+      anticipatedFromPeriod: row.anticipatedFromPeriod ?? null,
     };
   });
 
@@ -770,6 +778,9 @@ function calculateGroup(
     0,
   );
   const nextInstallment = pendingInstallments[0] ?? null;
+  const nextInstallments = pendingInstallments.filter(
+    (installment) => installment.period === nextInstallment?.period,
+  );
   const status: InstallmentSeriesStatus =
     missingInstallmentCount > 0
       ? "incomplete"
@@ -801,7 +812,13 @@ function calculateGroup(
         : 0,
     nextDueDate: nextInstallment?.dueDate ?? null,
     nextPeriod: nextInstallment?.period ?? null,
-    endPeriod: deriveEndPeriod(installments, totalInstallments),
+    nextAmount: centsToMoney(
+      nextInstallments.reduce((total, item) => total + moneyToCents(item.amount), 0),
+    ),
+    nextInstallmentCount: nextInstallments.length,
+    anticipatedInstallmentCount: installments.filter((item) => item.anticipatedFromPeriod !== null)
+      .length,
+    endPeriod: deriveEndPeriod(installments, totalInstallments, missingInstallmentCount > 0),
     status,
     personId: representative.personId,
     personName: representative.personName,
@@ -885,7 +902,21 @@ function getEffectiveDueDate(row: InstallmentReportRow) {
   return `${row.period}-${String(dueDay).padStart(2, "0")}`;
 }
 
-function deriveEndPeriod(installments: InstallmentDetailCalculation[], totalInstallments: number) {
+/**
+ * Last month charged. A complete schedule knows it (anticipated installments end earlier); one with
+ * missing installments is projected from the first it has.
+ */
+function deriveEndPeriod(
+  installments: InstallmentDetailCalculation[],
+  totalInstallments: number,
+  incomplete: boolean,
+) {
+  if (!incomplete) {
+    return installments.reduce<string | null>(
+      (last, installment) => (!last || installment.period > last ? installment.period : last),
+      null,
+    );
+  }
   const anchor = [...installments].sort(
     (left, right) => left.installmentNumber - right.installmentNumber,
   )[0];

@@ -52,6 +52,9 @@ export const InstallmentOutputSchema = z
     dueDate: z.iso.date().nullable(),
     status: z.enum(installmentPaymentStatuses),
     isDueInReferencePeriod: z.boolean(),
+    anticipatedFromPeriod: periodSchema.nullable().openapi({
+      description: "Month the installment was due in before being anticipated; null otherwise.",
+    }),
   })
   .openapi("Installment");
 
@@ -77,6 +80,9 @@ export const InstallmentGroupOutputSchema = z
     progressPercentage: z.number().finite().min(0).max(100),
     nextDueDate: z.iso.date().nullable(),
     nextPeriod: periodSchema.nullable(),
+    nextAmount: moneySchema,
+    nextInstallmentCount: z.number().int().nonnegative(),
+    anticipatedInstallmentCount: z.number().int().nonnegative(),
     endPeriod: periodSchema.nullable(),
     status: z.enum(installmentSeriesStatuses),
     personId: z.uuid(),
