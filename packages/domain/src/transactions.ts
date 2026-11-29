@@ -257,6 +257,19 @@ export function summarizeCardInvoiceTotals(
   }));
 }
 
+/**
+ * What a consolidated invoice is worth in a listing export: once part of it was paid, only what is
+ * still due. A fully paid invoice and a net credit keep their total.
+ */
+export function getCardInvoiceExportAmount(invoice: {
+  amount: number;
+  paidAmount: number;
+  remainingAmount: number;
+}) {
+  const partlyPaid = invoice.amount < 0 && invoice.paidAmount > 0 && invoice.remainingAmount > 0;
+  return { amount: partlyPaid ? -invoice.remainingAmount : invoice.amount, partlyPaid };
+}
+
 export function canDeleteTransactionOrigin(origin: TransactionOrigin) {
   return origin === "regular" || origin === "refund" || origin === "accountBalanceAdjustment";
 }

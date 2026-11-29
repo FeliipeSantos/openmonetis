@@ -47,6 +47,7 @@ import {
   deriveTransactionPeriod,
   deriveTransactionPostingDate,
   deriveTransactionPostingPeriod,
+  getCardInvoiceExportAmount,
   getPeriodEndDate,
   getPeriodFromDate,
   getTransferLeg,
@@ -170,6 +171,8 @@ export type TransactionsServiceDependencies = Pick<
       isPaid?: boolean;
       /** Already paid on the invoice (early or partial payments). */
       paidAmount?: number;
+      remainingAmount?: number;
+      status?: "open" | "closed" | "overdue" | "paid";
     }>
   >;
   transitionRecurringRuleForUser: typeof import("../repositories/recurring-transactions.repository").transitionRecurringRuleForUser;
@@ -1976,13 +1979,30 @@ export function createTransactionsService(
 
   async function exportTransactions(userId: string, query: ExportTransactionsQuery) {
     const period = query.period ?? getCurrentPeriodInBrazil();
-    // Exports always itemize card purchases.
-    const result = await listTransactions(
-      userId,
-      { ...query, period, collapseCardPurchases: undefined },
-      false,
-    );
-    return createTransactionsExport(result.items, { ...query, period });
+    // The export mirrors the listing: one row per card invoice wherever the listing consolidates.
+    const result = await listTransactions(userId, { ...query, period }, false);
+    const invoicePeriods = [...new Set(result.cardInvoices.map((invoice) => invoice.period))];
+    const details =
+      invoicePeriods.length && dependencies.listCardInvoiceDueDates
+        ? await dependencies.listCardInvoiceDueDates(userId, invoicePeriods)
+        : [];
+    const cardInvoices = result.cardInvoices.map((invoice) => {
+      const detail = details.find(
+        (entry) => entry.cardId === invoice.cardId && entry.period === invoice.period,
+      );
+      const paidAmount = detail?.paidAmount ?? 0;
+      return {
+        ...invoice,
+        ...getCardInvoiceExportAmount({
+          amount: invoice.amount,
+          paidAmount,
+          remainingAmount: detail?.remainingAmount ?? 0,
+        }),
+        paidAmount,
+        status: detail?.status ?? null,
+      };
+    });
+    return createTransactionsExport(result.items, { ...query, period }, cardInvoices);
   }
 
   function listPeriodsBetween(startPeriod: string, endPeriod: string) {

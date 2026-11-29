@@ -12,6 +12,7 @@ import {
   canApplyBulkTransactionAction,
   canAssignBulkCategory,
   deriveTransactionPostingDate,
+  getCardInvoiceExportAmount,
   getPeriodEndDate,
   getTransferLeg,
   InsufficientTransferBalanceError,
@@ -768,4 +769,14 @@ test("merges both legs of a transfer into one unsigned entry", () => {
       { id: "lonely", amount: 50, transferLeg: "destination" },
     ],
   );
+});
+
+test("a partly paid invoice exports what is still due; the others export their total", () => {
+  const amount = (total: number, paidAmount: number, remainingAmount: number) =>
+    getCardInvoiceExportAmount({ amount: total, paidAmount, remainingAmount }).amount;
+  assert.equal(amount(-500, 150, 350), -350);
+  assert.equal(amount(-500, 0, 500), -500);
+  assert.equal(amount(-500, 500, 0), -500);
+  // Refunds on the income tab are not a debt, even if the invoice itself was partly paid.
+  assert.equal(amount(40, 150, 350), 40);
 });

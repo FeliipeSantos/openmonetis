@@ -2615,6 +2615,129 @@ test("transaction exports preserve filters and ordering across all pages for the
   assert.equal(xlsx.fileName, "lancamentos-2026-09-01_2026-09-30.xlsx");
 });
 
+test("the export consolidates card invoices like the listing, worth what is still due", async () => {
+  const card = (suffix: string) => `70000000-0000-4000-8000-00000000000${suffix}`;
+  const purchase = (id: string, cardId: string, cardName: string, amount: string) =>
+    transactionFixture({
+      id: `20000000-0000-4000-8000-0000000000${id}`,
+      paymentMethod: "credit_card",
+      accountId: null,
+      dueDate: null,
+      isSettled: null,
+      name: `Compra ${id}`,
+      cardId,
+      cardName,
+      amount,
+    });
+  const invoice = (
+    cardId: string,
+    dueDate: string,
+    paidAmount: number,
+    remainingAmount: number,
+    status: "open" | "closed" | "paid",
+  ) => ({
+    cardId,
+    period: "2026-09",
+    dueDate,
+    isPaid: status === "paid",
+    paidAmount,
+    remainingAmount,
+    status,
+  });
+  const dependencies = new Proxy(
+    {
+      listTransactionsByPeriod: async () => [
+        transactionFixture({ name: "Energia" }),
+        purchase("11", card("1"), "Parcial", "-300.00"),
+        purchase("12", card("1"), "Parcial", "-200.00"),
+        purchase("13", card("2"), "Aberto", "-80.00"),
+        purchase("14", card("3"), "Quitado", "-90.00"),
+      ],
+      listRecurringRulesForPeriod: async () => [],
+      listTransactionSplitsForUser: async () => [],
+      listRecurringSplitsForUser: async () => [],
+      listRecurringOccurrencesForUser: async () => [],
+      listTransactionIdsWithAttachmentsForUser: async () => [],
+      listCardInvoiceDueDates: async (ownerId: string) => {
+        assert.equal(ownerId, userId);
+        return [
+          invoice(card("1"), "2026-09-10", 150, 350, "closed"),
+          invoice(card("2"), "2026-09-11", 0, 80, "open"),
+          invoice(card("3"), "2026-09-12", 90, 0, "paid"),
+        ];
+      },
+    },
+    {
+      get(target, key) {
+        if (key in target) return target[key as keyof typeof target];
+        return async () => {
+          throw new Error(`Unexpected export dependency: ${String(key)}`);
+        };
+      },
+    },
+  ) as unknown as TransactionsServiceDependencies;
+  const service = createTransactionsService(dependencies, {
+    cleanupOrphans: async () => ({ deletedCount: 0 }),
+  });
+  const exported = (overrides: Record<string, string>) =>
+    service.exportTransactions(
+      userId,
+      ExportTransactionsQuerySchema.parse({ period: "2026-09", format: "xlsx", ...overrides }),
+    );
+  const readRows = async (file: Awaited<ReturnType<typeof exported>>) => {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(Uint8Array.from(Buffer.from(file.contentBase64, "base64")).buffer);
+    const sheet = workbook.getWorksheet("Lançamentos");
+    assert.ok(sheet);
+    return Array.from({ length: sheet.rowCount - 1 }, (_, index) => {
+      const row = sheet.getRow(index + 2);
+      return ["C", "O", "P"].map((column) => row.getCell(column).value);
+    });
+  };
+
+  // Partly paid: what is still due. Unpaid and fully paid: the total.
+  const collapse = { collapseCardPurchases: "true" };
+  const expected = new Map<unknown, unknown[]>([
+    ["Fatura Parcial", ["Fechada", -350]],
+    ["Fatura Aberto", ["Em aberto", -80]],
+    ["Fatura Quitado", ["Paga", -90]],
+    ["Energia", ["Em aberto", -100]],
+  ]);
+  for (const sort of ["recent", "oldest", "amount", "dueDate"]) {
+    const query = { ...collapse, sort };
+    const rows = await readRows(await exported(query));
+    assert.equal(rows.length, 4);
+    assert.deepEqual(new Map(rows.map(([name, ...rest]) => [name as unknown, rest])), expected);
+    // Same order as the listing, with each invoice right before its item.
+    const listing = await service.listTransactions(
+      userId,
+      ListTransactionsQuerySchema.parse({ period: "2026-09", ...query }),
+    );
+    const before = (id: string | null) =>
+      listing.cardInvoices
+        .filter((item) => item.beforeTransactionId === id)
+        .map((item) => `Fatura ${item.cardName}`);
+    assert.deepEqual(
+      rows.map(([name]) => name),
+      [...listing.items.flatMap((item) => [...before(item.id), item.name]), ...before(null)],
+      sort,
+    );
+  }
+
+  const csvFile = await exported({ ...collapse, format: "csv" });
+  const csv = Buffer.from(csvFile.contentBase64, "base64").toString("utf8");
+  assert.equal(csvFile.rowCount, 4);
+  assert.match(csv, /"Fatura Parcial".*;-350,00;.*2 lançamentos\. Restante.*R\$\s150,00/);
+  assert.equal(csv.includes("Compra 1"), false);
+
+  // A filter, and screens that don't consolidate (card and account pages), keep the purchases.
+  for (const query of [{ ...collapse, condition: "single" }, {}]) {
+    const rows = await readRows(await exported(query));
+    assert.equal(rows.filter(([name]) => String(name).startsWith("Compra")).length, 4);
+    assert.equal(rows.length, 5);
+  }
+});
+
 test("transactions reject tags belonging to another user before writing", async () => {
   let wrote = false;
   const service = createTransactionsService(

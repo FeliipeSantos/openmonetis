@@ -231,6 +231,8 @@ const transactionsService = createTransactionsService(
               dueDate: card.invoiceSummary.dueDate,
               isPaid: card.invoiceSummary.status === "paid",
               paidAmount: card.invoiceSummary.paidAmount,
+              remainingAmount: card.invoiceSummary.remainingAmount,
+              status: card.invoiceSummary.status,
             })),
           ),
         )

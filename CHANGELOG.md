@@ -154,6 +154,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Alterado
 
+- Exportar em Lançamentos segue a tela: cada cartão sai como uma linha "Fatura", na mesma ordem, e
+  uma fatura paga em parte sai só com o valor que falta. Com filtro ativo, e na fatura do cartão ou
+  no extrato da conta, os lançamentos continuam um a um.
 - Lançamentos: com qualquer filtro ativo (categoria, pessoa, conta, situação, valor, data etc.), as
   compras no cartão aparecem uma a uma, sem a linha consolidada da fatura. Sem filtros, a
   consolidação continua.

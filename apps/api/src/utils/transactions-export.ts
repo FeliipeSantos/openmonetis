@@ -1,4 +1,5 @@
 import type {
+  CardInvoiceTotalOutput,
   ExportTransactionsQuery,
   TransactionExportOutput,
   TransactionOutput,
@@ -70,6 +71,63 @@ function transactionRow(item: TransactionOutput): Array<string | number | null> 
   ];
 }
 
+/** A card invoice as the listing consolidates it, worth what is still due once partly paid. */
+export type ExportedCardInvoice = CardInvoiceTotalOutput & {
+  paidAmount: number;
+  partlyPaid: boolean;
+  status: "open" | "closed" | "overdue" | "paid" | null;
+};
+
+const invoiceStatusLabels = {
+  open: "Em aberto",
+  closed: "Fechada",
+  overdue: "Vencida",
+  paid: "Paga",
+};
+
+function formatMoney(value: number) {
+  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function cardInvoiceRow(invoice: ExportedCardInvoice): Array<string | number | null> {
+  const count =
+    invoice.transactionCount === 1 ? "1 lançamento" : `${invoice.transactionCount} lançamentos`;
+  return [
+    invoice.dueDate,
+    invoice.period,
+    `Fatura ${invoice.cardName}`,
+    invoice.amount > 0 ? typeLabels.income : typeLabels.expense,
+    null,
+    null,
+    null,
+    invoice.cardName,
+    paymentMethodLabels.credit_card,
+    "Fatura",
+    null,
+    null,
+    null,
+    invoice.dueDate,
+    invoice.status ? invoiceStatusLabels[invoice.status] : "Pela fatura",
+    invoice.amount,
+    null,
+    invoice.partlyPaid
+      ? `${count}. Restante da fatura: ${formatMoney(invoice.paidAmount)} já pagos.`
+      : count,
+  ];
+}
+
+/** Rows in the listing's order, each invoice right before the item the listing places it at. */
+function exportRows(items: TransactionOutput[], cardInvoices: ExportedCardInvoice[]) {
+  const invoicesBefore = (id: string | null) =>
+    cardInvoices
+      .filter((invoice) => invoice.beforeTransactionId === id)
+      .map((invoice) => cardInvoiceRow(invoice));
+  return [
+    ...items.flatMap((item) => [...invoicesBefore(item.id), transactionRow(item)]),
+    ...invoicesBefore(null),
+  ];
+}
+
 // Quoting alone does not prevent spreadsheet applications from evaluating CSV text as formulas.
 function csvCell(value: string | number | null, column: (typeof columns)[number]) {
   if (typeof value === "number") return value.toFixed(2).replace(".", ",");
@@ -82,13 +140,14 @@ function csvCell(value: string | number | null, column: (typeof columns)[number]
 export async function createTransactionsExport(
   items: TransactionOutput[],
   query: ExportTransactionsQuery,
+  cardInvoices: ExportedCardInvoice[] = [],
 ): Promise<TransactionExportOutput> {
   const range =
     query.dateStart || query.dateEnd
       ? `${query.dateStart ?? query.period ?? "inicio"}_${query.dateEnd ?? query.period ?? "fim"}`
       : (query.period ?? "periodo");
   const fileName = `lancamentos-${range}.${query.format}`;
-  const rows = items.map(transactionRow);
+  const rows = exportRows(items, cardInvoices);
 
   if (query.format === "csv") {
     const content = `\uFEFF${[
