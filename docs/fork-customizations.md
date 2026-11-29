@@ -286,6 +286,9 @@ Testes de integração do upstream adaptados ao fork (revise-os em cada merge, m
   **"Despesas diversas"**, obrigatória no fork;
 - `apps/web/e2e/responsive-overflow.spec.ts`: os dados de exemplo usam a primeira subcategoria de
   cada grupo padrão do fork, ou "Despesas diversas" quando o nome não existe no fork.
+- `apps/web/e2e/financial-distribution.spec.ts`: escolhe a categoria principal quando o nome se
+  repete em outro grupo (`Transporte` também existe em `Viagens`); pela ordem do banco, o teste
+  falhava em cerca de 25% das execuções.
 
 > Os testes de integração do upstream usam caminhos no formato do Linux e falham no Windows com
 > espaços no caminho; eles rodam no CI. O `test:fork:integration` funciona nos dois.

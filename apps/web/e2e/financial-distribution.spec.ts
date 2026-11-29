@@ -29,11 +29,17 @@ test("distribution renders a balanced Sankey, monthly filters, CSV, privacy and 
     return (await response.json()).data;
   }
   const people = await data<Array<{ id: string; role: string }>>("/people");
-  const categories = await data<Array<{ id: string; name: string; type: string }>>("/categories");
+  const categories =
+    await data<Array<{ id: string; name: string; type: string; parentId?: string | null }>>(
+      "/categories",
+    );
   const personId = people.find((person) => person.role === "admin")?.id;
   async function category(name: string, type: "income" | "expense", parentId?: string) {
+    // Fork: names repeat across groups ("Transporte" is also in "Viagens"), in no fixed order.
+    const named = categories.filter((item) => item.name === name && item.type === type);
     return (
-      categories.find((item) => item.name === name && item.type === type) ??
+      named.find((item) => (item.parentId ?? undefined) === parentId) ??
+      named[0] ??
       (await data<{ id: string }>("/categories", { name, type, parentId }))
     );
   }
