@@ -154,6 +154,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Alterado
 
+- Lançamentos: com qualquer filtro ativo (categoria, pessoa, conta, situação, valor, data etc.), as
+  compras no cartão aparecem uma a uma, sem a linha consolidada da fatura. Sem filtros, a
+  consolidação continua.
 - Lançamentos: a tabela cabe na largura da tela, sem rolagem lateral. A descrição usa o espaço que
   as outras colunas deixam, e a linha de detalhes (data, categoria, vencimento) passa para uma
   segunda linha quando não cabe, sem esconder nenhuma informação.

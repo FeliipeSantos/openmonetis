@@ -1991,7 +1991,9 @@ test("divided transactions become allocation rows linked to the same editable re
           period,
           dueDate: "2026-09-10",
         })),
-      listTransactionIdsWithAttachmentsForUser: async () => [],
+      listTransactionIdsWithAttachmentsForUser: async () => [{ transactionId }],
+      listTransactionsByPurchaseDateRange: async () => listedTransactions,
+      listCategoryFamilyIdsForUser: async (ids: string[]) => ids,
     },
     {
       get(target, property) {
@@ -2173,6 +2175,57 @@ test("divided transactions become allocation rows linked to the same editable re
   );
   assert.equal(byCard.cardInvoices.length, 0);
   assert.ok(byCard.items.some((item) => item.paymentMethod === "credit_card"));
+  // Any filter lists the matching purchases themselves; month, type tab, order and page are not filters.
+  // Each filter matches the purchase, so an empty list can never pass for an itemized one.
+  const stillCollapsed: string[] = [];
+  for (const filter of [
+    { categoryIds: "60000000-0000-4000-8000-000000000006" },
+    { personIds: firstPersonId },
+    { accountIds: "50000000-0000-4000-8000-000000000005" },
+    { withoutTags: "true" },
+    { condition: "single" },
+    { paymentMethod: "credit_card" },
+    { settlement: "invoice" },
+    { minAmount: "0" },
+    { maxAmount: "5000" },
+    { dateStart: "2026-08-01" },
+    { dateEnd: "2026-09-30" },
+    { hasAttachments: "true" },
+    { isDivided: "true" },
+  ]) {
+    const result = await service.listTransactions(
+      userId,
+      ListTransactionsQuerySchema.parse({
+        period: "2026-09",
+        collapseCardPurchases: "true",
+        ...filter,
+      }),
+    );
+    const listsPurchase = result.items.some((item) => item.paymentMethod === "credit_card");
+    if (result.cardInvoices.length || !listsPurchase) stillCollapsed.push(...Object.keys(filter));
+  }
+  assert.deepEqual(stillCollapsed, []);
+  const filteredByAmount = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({
+      period: "2026-09",
+      collapseCardPurchases: "true",
+      minAmount: "0",
+    }),
+  );
+  assert.ok(filteredByAmount.items.some((item) => item.paymentMethod === "credit_card"));
+  assert.deepEqual(filteredByAmount.totals, collapsed.totals);
+  const typeTab = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({
+      period: "2026-09",
+      collapseCardPurchases: "true",
+      type: "expense",
+      sort: "amount",
+      pageSize: 50,
+    }),
+  );
+  assert.equal(typeTab.cardInvoices.length, 1);
 });
 
 test("installment series reallocates divided shares proportionally for each target amount", async () => {

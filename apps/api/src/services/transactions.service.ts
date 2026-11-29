@@ -1838,13 +1838,9 @@ export function createTransactionsService(
           ) ||
           a.id.localeCompare(b.id),
       );
-    // A query that already targets cards, or a text search, keeps their purchases itemized.
+    // A filter or text search asks for specific purchases, so they stay itemized.
     const collapseCardPurchases =
-      query.collapseCardPurchases === true &&
-      !query.q &&
-      !accountStatement &&
-      query.cardIds.length === 0 &&
-      query.paymentMethod !== "credit_card";
+      query.collapseCardPurchases === true && !accountStatement && !hasListingFilter(query);
     const isCollapsedCardPurchase = (item: TransactionOutput) =>
       collapseCardPurchases && item.paymentMethod === "credit_card" && item.cardId !== null;
     const listed = filtered.filter((item) => !isCollapsedCardPurchase(item));
@@ -1995,6 +1991,27 @@ export function createTransactionsService(
       periods.push(period);
     }
     return periods;
+  }
+
+  /** Whether the query narrows the month's listing; the type is the listing's tab, not a filter. */
+  function hasListingFilter(query: ListTransactionsQuery) {
+    return (
+      query.q !== undefined ||
+      query.condition !== undefined ||
+      query.paymentMethod !== undefined ||
+      query.settlement !== undefined ||
+      query.minAmount !== undefined ||
+      query.maxAmount !== undefined ||
+      query.dateStart !== undefined ||
+      query.dateEnd !== undefined ||
+      query.payables === true ||
+      query.withoutTags === true ||
+      query.hasAttachments ||
+      query.isDivided ||
+      [query.personIds, query.categoryIds, query.tagIds, query.accountIds, query.cardIds].some(
+        (ids) => (ids?.length ?? 0) > 0,
+      )
+    );
   }
 
   function matchesTransactionFilters(item: TransactionOutput, query: ListTransactionsQuery) {

@@ -466,7 +466,7 @@ export const ListTransactionsQuerySchema = z
       .optional()
       .openapi({
         description:
-          "Replaces credit card purchases with one total per card invoice (`cardInvoices`), unless the query already targets cards.",
+          "Replaces credit card purchases with one total per card invoice (`cardInvoices`), unless the query has a filter or text search.",
       }),
     personIds: csvUuidSchema,
     categoryIds: csvUuidSchema,
