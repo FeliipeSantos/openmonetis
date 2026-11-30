@@ -9,6 +9,9 @@ export const transactionOrigins = [
   "accountBalanceAdjustment",
   "invoiceAdjustment",
   "personSettlement",
+  "lateCharge",
+  "debtPayment",
+  "recordedDebtPayment",
 ] as const;
 export const transactionConditions = ["single", "installment", "recurring"] as const;
 export const minimumInstallmentCount = 2;
@@ -28,6 +31,7 @@ export const paymentMethods = [
 ] as const;
 export const recurrenceFrequencies = [
   "weekly",
+  "biweekly",
   "monthly",
   "bimonthly",
   "quarterly",
@@ -90,13 +94,21 @@ export type TransactionSelectionSummary = {
   neutralCount: number;
 };
 
+/**
+ * Payments of spending already counted elsewhere: an invoice payment pays card purchases and a
+ * payment of a debt recorded as an expense pays that expense. Counting them again would double it.
+ */
+export function settlesCountedSpending(origin: TransactionOrigin) {
+  return origin === "invoicePayment" || origin === "recordedDebtPayment";
+}
+
 export function isNeutralTransactionSelectionItem(
   item: Pick<TransactionSelectionItem, "origin" | "type">,
 ) {
   return (
     item.type === "transfer" ||
     item.origin === "accountBalanceAdjustment" ||
-    item.origin === "invoicePayment"
+    settlesCountedSpending(item.origin)
   );
 }
 
@@ -364,6 +376,13 @@ export type ImportedStatement = {
   transactions: ImportedTransaction[];
 };
 
+/** Frequencies counted in fixed days from the anchor; the others step whole months. */
+const frequencyDays: Partial<Record<RecurrenceFrequency, number>> = {
+  weekly: 7,
+  // Quinzenal: every 14 days, so the weekday is kept and the day of the month moves.
+  biweekly: 14,
+};
+
 const frequencyMonths: Partial<Record<RecurrenceFrequency, number>> = {
   monthly: 1,
   bimonthly: 2,
@@ -582,6 +601,56 @@ export function buildTransferPostings(input: {
   ];
 }
 
+/**
+ * A recurring transfer occurrence is projected, never persisted: it gets the same two signed legs
+ * as a persisted transfer so balances, account statements and per-entry readers treat both alike.
+ */
+export function projectTransferOccurrenceLegs(input: {
+  sourceAccountId: string;
+  destinationAccountId: string;
+  amount: number;
+}) {
+  return buildTransferPostings({ ...input, amount: Math.abs(input.amount) }).map((posting) => ({
+    accountId: posting.accountId,
+    amount: posting.amount,
+    transferLeg: (posting.direction === "outgoing" ? "source" : "destination") as Exclude<
+      TransferLeg,
+      "both"
+    >,
+  }));
+}
+
+/** What an imported statement row becomes; a transfer needs the account on the other side. */
+export const importRowTypes = ["income", "expense", "transfer"] as const;
+export type ImportRowType = (typeof importRowTypes)[number];
+/** Direction of an imported transfer relative to the account the statement belongs to. */
+export const importTransferDirections = ["outgoing", "incoming"] as const;
+export type ImportTransferDirection = (typeof importTransferDirections)[number];
+
+/**
+ * A statement row recognised as a transfer: money left the statement's account for another of the
+ * user's accounts, or came from one. Returns the pair with the statement's own leg first.
+ */
+export function buildImportedTransferPostings(input: {
+  statementAccountId: string;
+  otherAccountId: string;
+  direction: ImportTransferDirection;
+  amount: number;
+}) {
+  const outgoing = input.direction === "outgoing";
+  const sourceAccountId = outgoing ? input.statementAccountId : input.otherAccountId;
+  const destinationAccountId = outgoing ? input.otherAccountId : input.statementAccountId;
+  const postings = buildTransferPostings({
+    sourceAccountId,
+    destinationAccountId,
+    amount: Math.abs(input.amount),
+  });
+  const statementLeg = postings.find((posting) => posting.accountId === input.statementAccountId);
+  const otherLeg = postings.find((posting) => posting.accountId === input.otherAccountId);
+  if (!statementLeg || !otherLeg) throw new Error("Transfer accounts must be different");
+  return { sourceAccountId, destinationAccountId, statementLeg, otherLeg };
+}
+
 export const transferLegs = ["source", "destination", "both"] as const;
 export type TransferLeg = (typeof transferLegs)[number];
 
@@ -623,21 +692,38 @@ export function mergeTransferLegs<
   });
 }
 
+/**
+ * A transfer cannot take more than the source account holds, unless the account allows a
+ * negative balance: then it records what the bank already did, as with an overdraft.
+ */
 export function assertTransferWithinAvailableBalance(input: {
   amount: number;
   availableBalance: number;
+  allowsNegativeBalance?: boolean;
 }) {
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    throw new InsufficientTransferBalanceError();
+  }
+  if (input.allowsNegativeBalance) return;
   const amountCents = toPositiveCents(input.amount);
   const availableBalanceCents = Math.round(Number(input.availableBalance) * 100);
 
-  if (
-    !Number.isFinite(input.amount) ||
-    input.amount <= 0 ||
-    !Number.isFinite(input.availableBalance) ||
-    amountCents > availableBalanceCents
-  ) {
+  if (!Number.isFinite(input.availableBalance) || amountCents > availableBalanceCents) {
     throw new InsufficientTransferBalanceError();
   }
+}
+
+/**
+ * Whether editing a settled transfer must check the balance again: only when it takes more from
+ * the account than before, or takes it from another account. Renaming a transfer of an account
+ * that is already negative is never refused.
+ */
+export function transferEditNeedsBalanceCheck(input: {
+  previous: { accountId: string | null; amount: number; isSettled: boolean };
+  next: { accountId: string; amount: number };
+}) {
+  if (!input.previous.isSettled || input.previous.accountId !== input.next.accountId) return true;
+  return toPositiveCents(input.next.amount) > toPositiveCents(input.previous.amount);
 }
 
 export function toDisplayAmount(amount: string | number) {
@@ -1210,8 +1296,8 @@ export function listRecurrenceDatesInPeriod(input: {
   if (start > periodEnd) return [];
   const effectiveStart = start > periodStart ? start : periodStart;
   const dates: string[] = [];
-  if (input.frequency === "weekly") {
-    const step = 7;
+  const step = frequencyDays[input.frequency];
+  if (step) {
     let current = anchor;
     if (current < effectiveStart) {
       const elapsed = Math.floor((effectiveStart.getTime() - current.getTime()) / 86_400_000);
@@ -1287,7 +1373,8 @@ export function calculateRecurrenceEndDate(input: {
 }
 
 function getRecurrenceDateAt(anchor: Date, frequency: RecurrenceFrequency, index: number) {
-  if (frequency === "weekly") return addDays(anchor, 7 * index);
+  const days = frequencyDays[frequency];
+  if (days) return addDays(anchor, days * index);
   return addMonths(anchor, (frequencyMonths[frequency] as number) * index);
 }
 

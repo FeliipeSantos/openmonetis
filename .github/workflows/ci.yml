@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - beta
       # Fork branch: every push checks that upstream merges did not break the customizations.
       - custom
   pull_request:
@@ -85,11 +86,15 @@ jobs:
           pnpm test:tags:integration
           pnpm test:recurring:integration
           pnpm test:settlements:integration
+          pnpm test:late-charges:integration
+          pnpm test:debts:integration
           pnpm test:transactions:integration
           pnpm test:financial-integrity:integration
           pnpm test:fork:integration
+          pnpm test:financial-distribution:integration
           pnpm test:connections:integration
           pnpm test:imports:integration
+          pnpm test:inbox:integration
           pnpm test:settings:integration
           pnpm test:ownership:integration
           pnpm test:migrations:integration

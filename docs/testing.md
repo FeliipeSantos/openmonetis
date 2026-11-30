@@ -51,11 +51,14 @@ pnpm test:categories:integration
 pnpm test:tags:integration
 pnpm test:recurring:integration
 pnpm test:settlements:integration
+pnpm test:late-charges:integration
+pnpm test:debts:integration
 pnpm test:transactions:integration
 pnpm test:financial-integrity:integration
 pnpm test:financial-distribution:integration
 pnpm test:connections:integration
 pnpm test:imports:integration
+pnpm test:inbox:integration
 pnpm test:settings:integration
 pnpm test:ownership:integration
 pnpm test:migrations:integration
@@ -98,9 +101,10 @@ ou valor de estorno. Eles são regressões de concorrência, não testes de carg
 | Storage S3 | Upload e download HTTP por URLs assinadas, inspeção de conteúdo e tamanho, cópia para a chave definitiva, vínculos compartilhados, remoção e isolamento. |
 | Conexões | Token entregue apenas na criação e armazenado como digest, claim único, confirmação, expiração, limite de tentativas, concorrência e revogação bilateral. |
 | Importação | Arquivos OFX e Excel, formatos brasileiros, datas, duplicidades concorrentes por usuário, ownership e desfazimento isolado de lotes. |
+| Caixa de entrada (`inbox`) | Correspondência por dia no Brasil (`GET /inbox/{id}/matches` e `GET /inbox/matches`), conciliação 1:1 com bloqueio de duplicidade (`409`), rejeição de alvos não conciliáveis, desfazimento (`POST /inbox/{id}/unlink`) e constraint de `resolution` no banco. |
 | Ajustes | Confirmação explícita, falha de storage antes de alterar o banco, limpeza de agregados no reset, preservação de outro usuário e revogação da sessão na exclusão. |
 | Ownership | Leitura e alterações de contas, cartões, pessoas, categorias, etiquetas, orçamentos, metas e notas, além dos vínculos usados na criação; diagnósticos, conversas, permissões e histórico da IA de outra pessoa (404) e ferramentas da IA restritas à primeira conta (403). |
-| Migrations | Base até a migration 0010 com dados financeiros; upgrade incremental até a atual, preservação de valores, rateios, âncoras e baixas antigas; conversão de regras de vencimento e reaplicação idempotente. |
+| Migrations | Base até a migration 0010 com dados financeiros; upgrade incremental até a atual, preservação de valores, rateios, âncoras e baixas antigas; conversão de regras de vencimento, migração de conciliação da Caixa de entrada (`0036_inbox_reconciliation`, preservando apenas o vínculo mais antigo) e reaplicação idempotente. |
 | Services adicionais | Notificações, releases, estabelecimentos e conexões: ownership, estados inválidos, expiração, respostas públicas sem segredos, indisponibilidade e falhas de persistência. Notas e inbox incluem versões concorrentes, itens arquivados e transições rejeitadas sem gravação. |
 
 Os testes de contratos também rejeitam ownership fornecido pelo cliente nos schemas estritos de
@@ -145,7 +149,7 @@ O S3Mock não valida políticas IAM, privacidade do bucket ou expiração/autent
 A suíte verifica a geração das assinaturas, o prazo configurado e o protocolo de objetos; as
 políticas e o CORS do provedor real precisam da suíte optativa abaixo e de revisão operacional.
 
-Com PostgreSQL e S3Mock disponíveis, `pnpm test:integration` executa todas as quatorze suítes em
+Com PostgreSQL e S3Mock disponíveis, `pnpm test:integration` executa todas as dezessete suítes em
 processos separados e informa falha se qualquer uma não passar.
 
 ## Storage no provedor real
@@ -193,6 +197,24 @@ O relatório de etiquetas verifica o total das transferências sem duplicar os d
 preservando receitas, despesas e resultado nas visualizações desktop e celular, inclusive após
 recarregar a página e consultar outro mês.
 
+A importação de extrato verifica, pela revisão de um OFX real, que uma linha já lançada à mão é
+conciliada sem duplicar, que outra linha vira transferência para outra conta com as duas pernas e
+que reenviar o arquivo reconhece todas as linhas. Também verifica que a conta da transferência
+acompanha o destino e que cartões não oferecem transferência. A Caixa de entrada recebe capturas
+pelo token do Companion, mostra **Possível correspondência** só na captura com lançamento
+parecido, concilia sem criar lançamento e desfaz o vínculo. Transferências recorrentes são criadas
+pelo formulário com frequência quinzenal, projetam ocorrências a cada 14 dias e só movem saldo
+quando a ocorrência é realizada. Uma transferência maior que o saldo da conta de origem é recusada
+ao ser realizada, com a mensagem que aponta **Permitir saldo negativo**; depois de ligar a opção no
+formulário da conta, o formulário de transferência mostra o aviso, a transferência é realizada e
+a lista de contas mostra o saldo negativo.
+
+Uma conta vencida recebe juros e multa na baixa: o diálogo mostra os dias de atraso e o total
+debitado, a lista indica os encargos na conta e o lançamento separado, e o saldo da conta cai pelo
+total. Uma dívida é cadastrada pela tela de Dívidas, exige categoria quando ainda não está
+registrada, recebe um pagamento parcial, é renegociada em três parcelas com prévia do acordo, tem a
+primeira parcela paga e esse pagamento desfeito, conferindo o saldo da conta a cada passo.
+
 Distribuição financeira verifica fluxos e totais, previsões, subcategorias, filtros, exportações
 CSV e PNG, privacidade e visualização mobile. Sua integração verifica isolamento entre usuários,
 rateios, valores efetivos e contas excluídas, incluindo a conta de baixa das recorrências.
@@ -209,6 +231,13 @@ as regras estão em [`themes.md`](themes.md).
 O seletor de período de Evolução por categoria e Compromissos futuros verifica a escolha dos meses
 em qualquer ordem, o descarte ao fechar, o limite de 24 meses, a persistência na URL e o popup no
 celular sem rolagem horizontal.
+
+Outros três fluxos cobrem utilitários e responsividade: o histórico da calculadora
+(`calculator-history.spec.ts`) confirma persistência após recarregamento, reutilização e limpeza;
+a navegação de Ajustes (`settings-navigation.spec.ts`) valida a lista de seções com subpáginas no
+celular e as abas sincronizadas por `?tab=` no desktop; e a verificação de largura no celular
+(`responsive-overflow.spec.ts`) percorre as 23 telas principais e o detalhe de conta em 390×844
+garantindo zero rolagem horizontal.
 
 Os três cenários de passkeys usam WebAuthn do Chromium com um autenticador virtual CTAP2 e
 verificação criptográfica real do Better Auth. Cobrem cadastro, login sem senha, rejeição da
@@ -245,14 +274,14 @@ de funções. Esses limites preservam a base medida nesta etapa; alterações fu
 a cobertura onde mudam comportamento. O relatório mede somente a suíte sem banco, sem somar
 artificialmente as execuções de integração.
 
-Na última execução, os 650 testes sem banco passaram. A cobertura conjunta de domínio/services
-foi de **91,88% das linhas/statements, 83,46% das ramificações e 89,89% das funções**.
+Na última execução, os 1.082 testes sem banco passaram. A cobertura conjunta de domínio/services
+foi de **92,07% das linhas/statements, 87,35% das ramificações e 91,53% das funções**.
 
 | Service | Linhas | Ramificações | Funções |
 | --- | ---: | ---: | ---: |
-| Transações | 94,32% | 82,13% | 100% |
-| Parcelas | 100% | 100% | 100% |
-| Faturas | 100% | 86,89% | 100% |
+| Transações | 92,60% | 81,79% | 100% |
+| Parcelas | 99,74% | 98,64% | 100% |
+| Faturas | 100% | 86,80% | 100% |
 
 100% de linhas ou ramificações significa que o código foi executado nessa métrica; não significa
 que todas as combinações de dados, estados e concorrência foram verificadas.

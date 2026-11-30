@@ -19,7 +19,7 @@ novas versões do original sem perder essas mudanças:
 | Branch de trabalho | `custom` (é dele que a VPS constrói as imagens) |
 | Remote `origin` | `https://github.com/FeliipeSantos/openmonetis-v2` |
 | Remote `upstream` | `https://github.com/felipegcoutinho/openmonetis-v2`, somente leitura (o push aponta para um endereço inválido de propósito) |
-| Base atual | `v0.20.1` do upstream (sem os orçamentos recorrentes da v0.18.0; ver seção 8) |
+| Base atual | `v0.22.0` do upstream (sem os orçamentos recorrentes da v0.18.0; ver seção 8) |
 | Imagens | `compose.override.yml` constrói `api`, `web` e `migrator` a partir deste código; o serviço opcional `ai` continua com a imagem oficial |
 | Atualização da VPS | `sudo /home/ubuntu/openmonetis-update.sh` (backup, atualização do código, build e `up -d`; o `migrator` aplica as migrações) |
 
@@ -109,10 +109,16 @@ para a lista completa.
 | `0037_person_settlement_period` | Coluna opcional `period` em `person_settlements` (mês que o repasse acerta); nula nos repasses antigos |
 | `0038_note_attachments` | Do upstream (era a `0034` da v0.19.0, renumerada): tabela `note_attachments` |
 | `0039_user_palettes` | Do upstream (era a `0035` da v0.19.0, renumerada): colunas `light_palette` e `dark_palette` em `user_preferences` |
+| `0040_inbox_reconciliation` | Do upstream (era a `0036` da v0.21.0, renumerada): coluna `resolution` nas capturas; capturas duplicadas do mesmo lançamento perdem o vínculo |
+| `0041_import_reconciliations` | Do upstream (era a `0037`): tabela `transaction_import_reconciliations` |
+| `0042_recurrence_biweekly` | Do upstream (era a `0038`): frequência quinzenal |
+| `0043_account_negative_balance` | Do upstream (era a `0039`): coluna `allow_negative_balance` nas contas |
+| `0044_late_charges` | Do upstream (era a `0040`): juros e multa na baixa e a categoria "Juros e multas". **Única diferença do original:** a categoria entra no fim da ordem (`position`), porque a coluna é do fork |
+| `0045_debts` | Do upstream (era a `0041`): tabelas de dívidas |
 
-Essas migrações **já foram aplicadas na VPS** (da `0035` à `0039` entram no próximo deploy). Por isso:
+Essas migrações **já foram aplicadas na VPS** (as mais novas entram no próximo deploy). Por isso:
 
-- **nunca renomeie, renumere nem altere** `0032` a `0039`;
+- **nunca renomeie, renumere nem altere** `0032` a `0045`;
 - o `drizzle-kit migrate` aplica só as migrações com `when` (no `_journal.json`) **maior** que a
   última aplicada. Uma migração com data anterior seria **ignorada em silêncio**.
 
@@ -290,6 +296,10 @@ Testes de integração do upstream adaptados ao fork (revise-os em cada merge, m
 - `apps/web/e2e/financial-distribution.spec.ts`: escolhe a categoria principal quando o nome se
   repete em outro grupo (`Transporte` também existe em `Viagens`); pela ordem do banco, o teste
   falhava em cerca de 25% das execuções.
+- `apps/web/e2e/recurring-transfers.spec.ts` e `negative-balance-transfers.spec.ts`: criam a
+  transferência pela **aba Transferências** do fork, e não pelo menu "Outros tipos de lançamento";
+- `apps/api/src/inbox-migration.integration.test.ts`: a migração se chama
+  `0040_inbox_reconciliation` no fork.
 
 > Os testes de integração do upstream usam caminhos no formato do Linux e falham no Windows com
 > espaços no caminho; eles rodam no CI. O `test:fork:integration` funciona nos dois.
@@ -382,3 +392,4 @@ em `~/openmonetis/backups`, porque o código antigo pode não funcionar com o ba
 | 2026-11-22 | v0.18.0 → v0.19.0 | `CHANGELOG.md`, `transactions.service.ts` (listagem), `routes/transactions.ts`, `transactions-mobile-list.tsx`, `transaction-basic-fields.tsx`, `transaction-amount-field.tsx`, `establishment-input.tsx`, `dashboard-metrics.tsx`, `invoices-widget.tsx`, `categories-page.tsx`, `categories-table.tsx` (apagada no fork), `budget-card.tsx`, `copy-budgets-dialog.tsx`, snapshots `0034`/`0035`, `transactions.test.ts` | A transferência como lançamento único (`mergeTransferLegs`) foi aplicada depois de separar as compras do cartão consolidadas. A lista do celular usa o novo cartão por dia com "Hoje/Ontem" e mantém fatura consolidada e resumo do dia. O formulário mantém o layout do fork (data, horário e valor juntos) com os nomes acessíveis (`FieldShellControl`). Dashboard: novo `StatCard` com o atalho sem filtro de pessoa. Categorias: sem o botão "Nova categoria" no topo (o fork cria por painel), com o cadeado usando `InfoTip`. Orçamentos seguem iguais ao `custom`, só com reticências e o novo `AppShell`. As migrações `0034_note_attachments` e `0035_user_palettes` viraram `0038` e `0039`. Revisão de segurança: nenhuma dependência nova; o service worker só guarda arquivos estáticos do próprio domínio e nunca páginas ou API. |
 | 2026-11-23 | v0.19.0 → v0.20.0 | `CHANGELOG.md`, `package.json` e `apps/api/package.json` (scripts), `budget-dialog.tsx`, `copy-budgets-dialog.tsx`, `validators/budgets.ts`, `category-icon-picker.tsx`, `dashboard.test.ts` | Sem migrações. Os dois scripts ficaram (`db:sync-categories` do fork e `db:test-user` do upstream). Orçamentos seguem iguais ao `custom`, com o novo visual de campos (`bg-field`, bordas coral na seleção); o `budget-card.tsx` juntou sozinho e ganhou o novo rodapé de ações no celular. O seletor de ícones mantém os grupos do fork com o novo estilo de botão. Revisão de segurança: sem dependências novas; o script `db:test-user` só roda fora de produção e contra banco em localhost. |
 | 2026-11-23 | v0.20.0 → v0.20.1 | `CHANGELOG.md` | Sem migrações e sem dependências. Só o `CHANGELOG.md` conflitou: as entradas do fork continuam em `Unreleased`, acima da seção 0.20.1. Manifesto do app passa a ser o arquivo estático `public/manifest.json` (a rota `manifest[.]json.ts` saiu) e o script de aparência foi para o `<head>`. Revisão de segurança: sem segredos, dependências ou acesso a dados novos; o service worker só muda os nomes de cache e guarda o manifesto estático. |
+| 2026-11-29 | v0.20.1 → v0.22.0 (inclui a v0.21.0) | `ci.yml`, `CHANGELOG.md`, `transactions.repository.ts`, `transactions.service.ts` e teste, `categories.presentation.ts`, `transactions.api.ts`, `transactions.presentation.ts` e teste, `inbox.presentation.test.ts`, `categories.ts` (domain), `invoices.test.ts`, `transactions.test.ts`, `validators/transactions.ts`, journal e snapshots | Seis migrações renumeradas de `0036`–`0041` para `0040`–`0045`. Importar em fatura paga continua **reabrindo** a fatura (o upstream recusa), agora só quando há lançamento novo. A lista padrão do fork ganhou só "Juros e multas". Orçamentos seguem os do `custom`, com uma linha do upstream (`settlesCountedSpending`) para não contar em dobro o pagamento de dívida já registrada. A listagem junta as pontas das transferências recorrentes e mantém a consolidação do cartão. Revisão de segurança: só `brace-expansion` 5.0.13 → 5.1.0 (hash conferido no npm); sem scripts de instalação, portas ou permissões novas. Migrações ensaiadas numa cópia do banco. |

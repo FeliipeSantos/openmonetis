@@ -1,3 +1,4 @@
+import { recurrenceFrequencies } from "@openmonetis/domain/transactions";
 import {
   maximumInstallmentCount,
   minimumInstallmentCount,
@@ -15,7 +16,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import {
   formatInstallmentOption,
-  recurrenceFrequencyOptionLabels,
+  recurrenceFrequencyHints,
+  recurrenceFrequencyLabels,
   transactionConditionLabels,
 } from "../transactions.presentation";
 import { installmentOptionsQueryOptions } from "../transactions.queries";
@@ -77,7 +79,7 @@ export function TransactionScheduleFields({
     );
   return (
     <>
-      {!isSeriesEdit && !isTransfer ? (
+      {!isSeriesEdit ? (
         <div
           className={cn(
             "grid gap-4",
@@ -89,10 +91,10 @@ export function TransactionScheduleFields({
             {(field) => (
               <FieldShell
                 error={getTransactionFormErrorMessage("condition", field.state.meta.errors)}
-                label="Repetição ou parcelamento"
+                label={isTransfer ? "Repetição" : "Repetição ou parcelamento"}
               >
                 <Select
-                  disabled={isSubmitting || isTransfer}
+                  disabled={isSubmitting}
                   onValueChange={(value) => {
                     const condition = value as TransactionFormValues["condition"];
                     field.handleChange(condition);
@@ -121,6 +123,8 @@ export function TransactionScheduleFields({
                       .filter(
                         ([value]) =>
                           (!transaction?.isRecurring || value === "recurring") &&
+                          // A transfer happens once or repeats; it is never split into installments.
+                          (!isTransfer || value !== "installment") &&
                           (!allowedConditions ||
                             allowedConditions.includes(
                               value as TransactionFormValues["condition"],
@@ -217,16 +221,17 @@ export function TransactionScheduleFields({
                         aria-invalid={field.state.meta.errors.length > 0}
                       >
                         <SelectValue placeholder="Selecione">
-                          <RecurrenceFrequencyLabel
-                            label={recurrenceFrequencyOptionLabels[field.state.value]}
-                          />
+                          {recurrenceFrequencyLabels[field.state.value]}
                         </SelectValue>
                       </SelectTrigger>
                     </FieldShellControl>
                     <SelectContent>
-                      {Object.entries(recurrenceFrequencyOptionLabels).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          <RecurrenceFrequencyLabel label={label} />
+                      {recurrenceFrequencies.map((frequency) => (
+                        <SelectItem key={frequency} value={frequency}>
+                          {recurrenceFrequencyLabels[frequency]}
+                          <span className="ms-auto ps-6 text-muted-foreground text-xs leading-5">
+                            {recurrenceFrequencyHints[frequency]}
+                          </span>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -237,7 +242,7 @@ export function TransactionScheduleFields({
           ) : null}
         </div>
       ) : null}
-      {values.condition === "recurring" && !isTransfer ? (
+      {values.condition === "recurring" ? (
         <form.Field name="recurrenceEndDate">
           {(field) => (
             <FieldShell
@@ -309,17 +314,5 @@ export function TransactionScheduleFields({
         </form.Field>
       ) : null}
     </>
-  );
-}
-
-function RecurrenceFrequencyLabel({ label }: { label: string }) {
-  const descriptionStart = label.indexOf(" (");
-  if (descriptionStart === -1) return label;
-
-  return (
-    <span>
-      {label.slice(0, descriptionStart)}{" "}
-      <span className="text-muted-foreground opacity-80">{label.slice(descriptionStart + 1)}</span>
-    </span>
   );
 }

@@ -1,12 +1,13 @@
 {
   "name": "@openmonetis/domain",
-  "version": "0.20.1",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "exports": {
     "./accounts": "./src/accounts.ts",
     "./calendar": "./src/calendar.ts",
     "./cards": "./src/cards.ts",
+    "./debts": "./src/debts.ts",
     "./categories": "./src/categories.ts",
     "./category-trends": "./src/category-trends.ts",
     "./commitments": "./src/commitments.ts",
@@ -36,6 +37,7 @@
     "./device-tokens": "./src/device-tokens.ts",
     "./tags": "./src/tags.ts",
     "./recurring-transactions": "./src/recurring-transactions.ts",
+    "./reconciliation": "./src/reconciliation.ts",
     "./settlements": "./src/settlements.ts",
     "./business-calendars": "./src/business-calendars.ts",
     "./due-date-rules": "./src/due-date-rules.ts",

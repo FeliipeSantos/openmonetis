@@ -14,8 +14,8 @@ leve**: dependências de negócio apontam para dentro, em direção ao domain.
 
 ## 2. Stack
 
-**Backend:** Hono, Drizzle, PostgreSQL, Zod, OpenAPI
-**Web:** TanStack Start / Router / Query
+**Backend:** Hono, Drizzle, PostgreSQL, Zod, OpenAPI, Better Auth
+**Web:** TanStack Start / Router / Query / Form
 **Infra:** pnpm workspaces, Docker Compose, Biome
 
 ## 3. Direção de Dependência
@@ -29,7 +29,7 @@ web routes/components
        `-> repositories -> Drizzle -> PostgreSQL
 ```
 
-- UI nunca importa `@OpenMonetis/db`, tabelas ou client de banco, nem implementa regra financeira.
+- UI nunca importa `@openmonetis/db`, tabelas ou client de banco, nem implementa regra financeira.
 - Rotas nunca importam Drizzle. Services nunca leem `Request`/`Context`/headers/cookies.
 - Repositories nunca retornam o formato de resposta pública (DTO é do service).
 - Domain nunca importa Hono, React, Drizzle, Zod, env ou rede — é puro e testável isolado.
@@ -39,7 +39,7 @@ web routes/components
 Padronização é obrigatória e verificada por inspeção — nenhuma feature nova pode inventar um shape próprio.
 
 ```
-OpenMonetis/
+openmonetis/
 ├─ apps/
 │  ├─ api          # Hono backend core
 │  ├─ ai           # serviço interno opcional das CLIs de IA (sem acesso ao banco)
@@ -125,8 +125,8 @@ Regras adicionais de padronização:
 - Nunca expor `userId`, digests, hashes, segredos da instalação, stack traces ou paths internos em resposta pública. Tokens do Companion e de convites entre pessoas são entregues somente na criação autorizada pela sessão web, sem logs, persistência no cliente ou recuperação posterior do valor original.
 - Todo input externo validado com Zod antes do service; Drizzle sempre parametrizado (SQL raw só com justificativa, nunca com input concatenado).
 - CORS com credenciais nunca usa `*`; endpoints privados enviam `Cache-Control: private, no-store`; login/signup/mutations têm rate limit.
-- Produção exige `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `WEB_URL`, `CORS_ORIGIN` sem placeholder; cookies com `httpOnly`, `sameSite`, `secure`.
-- Erros internos logados só no servidor; cliente recebe mensagem genérica. Variáveis `VITE_`/`NEXT_PUBLIC_` nunca contêm segredo.
+- Produção exige `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `WEB_URL`, `CORS_ORIGIN`, `DEVICE_TOKEN_SECRET` e `PERSON_CONNECTION_SECRET` sem placeholder (além de `AI_SERVICE_SECRET` e `AI_HOME_SECRET` quando `AI_ENABLED=true`); cookies com `httpOnly`, `sameSite`, `secure`.
+- Erros internos logados só no servidor; cliente recebe mensagem genérica. Variáveis `VITE_` nunca contêm segredo.
 - Uploads de anexos: limite de tamanho, whitelist de MIME, validação pós-upload de metadados e assinatura do conteúdo, ownership e bucket privado. O navegador envia o arquivo por URL S3 assinada; configurar CORS do bucket para a origem web. Nova dependência é avaliada antes de instalar (evitar pacotes recentes/pouco usados/typosquatting).
 
 ## 8. Idioma
@@ -135,13 +135,15 @@ UI em PT-BR. Código, banco e contratos (OpenAPI/SDK/JSON) sempre em inglês. Nu
 
 ## 9. Backend (Hono)
 
-Rotas finas, delegam a services; toda rota valida com Zod; rotas protegidas passam `userId` ao service; service nunca confia em ID de cliente sem filtrar por `userId`.
+Estrutura da API:
 
 ```
-apps/api/src/{index.ts, routes/, services/, repositories/, middlewares/, types/, utils/}
+apps/api/src/{index.ts, app.ts, auth.ts, routes/, services/, repositories/, middlewares/, scripts/, test-support/, types/, utils/}
 ```
 
 Resposta: `{ "data": {}, "error": null }` — Erro: `{ "error": true, "message": "...", "code": "optional" }`
+
+`apps/ai` é um serviço interno opcional acessado apenas pela API via `AI_SERVICE_SECRET`; não acessa o banco nem recebe `userId` (usa `homeId` derivado por HMAC). Consulte `docs/ai-diagnoses.md`.
 
 ## 10. Database (Drizzle)
 
@@ -149,20 +151,18 @@ Schema tipado, migrations obrigatórias (nunca `push` em produção), nomes cons
 
 ## 11. Domain
 
-Nenhuma regra financeira existe fora do domain.
+Valores monetários trafegam em unidade decimal nos contratos HTTP e usam aritmética exata em centavos no domain (`packages/domain/src/money.ts`). Antes de alterar uma feature ou regra de domínio, consulte a especificação correspondente em `docs/` quando existir.
 
 **Transações:**
 
 - Toda transação pertence a uma pessoa (`people`/`person`/`personId`); criação de usuário gera pessoa `admin` padrão, que não pode ser removida.
-- Recorrência não tem quantidade fixa: tem `frequency` (weekly, monthly, bimonthly, quarterly, semiannual, annual), é regra expandida por período consultado, nunca materializada em lista finita.
+- Recorrência não tem quantidade fixa: tem `frequency` (`weekly`, `biweekly`, `monthly`, `bimonthly`, `quarterly`, `semiannual`, `annual`), é regra expandida por período consultado, nunca materializada em lista finita.
 - `recurrenceEndDate` é um prazo final opcional e inclusivo, independente do limite de vigência de cada versão da série. Edições e ações datadas preservam o histórico; baixas e exceções são guardadas por ocorrência. Consulte `docs/recurring-transactions.md` e `docs/settlements.md`.
 - Geração/contabilização/vencimento/status de recorrência vivem no domain (ver OCP, seção 6).
 
 ## 12. Frontend (TanStack Start)
 
-- Zero lógica financeira no frontend; chamadas via `*.api.ts`; TanStack Query obrigatório para
-  estado remoto. Dados financeiros e persistentes vêm do backend; estado efêmero de interface pode
-  permanecer local ao cliente.
+- Estado remoto usa obrigatoriamente TanStack Query com chamadas centralizadas em `*.api.ts`.
 - Formulários usam TanStack Form (`useForm`, `form.Field` e `form.Subscribe`) integrado aos schemas Zod de `packages/validators`; não implementar formulários com um `useState` monolítico nem duplicar validação contratual manualmente.
 - Na versão de React declarada pelo workspace, preferir os comportamentos nativos dos hooks adequados ao problema (ex.: `useId` para associações acessíveis, estado de submissão do próprio form e identidade por `key` para reinicialização) em vez de sincronizar props e estado derivado com `useEffect`.
 - Mensagens de validação e erro exibidas na UI devem ser breves e em PT-BR; nunca apresentar diretamente mensagens técnicas, internas ou em inglês recebidas de validators/API.
@@ -176,27 +176,33 @@ OpenAPI gerado automaticamente pela API, com schemas completos e versionamento `
 não existe `packages/sdk`; o contrato OpenAPI será a base para esse cliente quando ele entrar no
 escopo.
 
-## 14. Checklist de PR
+## 14. Validação e Checklist de PR
 
-- [ ] Regra financeira só existe no domain.
-- [ ] Nenhuma rota importa Drizzle direto; todo repository filtra `userId`.
-- [ ] Shape de pastas da seção 4 respeitado nas camadas aplicáveis (nomes, sufixos, sem barrel file
-      e sem arquivos vazios apenas para completar estrutura).
-- [ ] Função de service = um caso de uso (SRP); regra nova estendida, não reescrita (OCP).
-- [ ] Schemas específicos por operação (ISP); service depende de interface de repository (DIP).
-- [ ] Nomes revelam intenção; zero duplicação service↔domain; erros tipados por camada.
+**Comandos principais:** `pnpm check` (Biome + `lint:ui` + typecheck + `db:migrations:check`), `pnpm test` (unitários sem banco via `node:test`/`tsx`), `pnpm test:coverage`, `pnpm test:integration` (17 suítes PostgreSQL + S3Mock), `pnpm test:e2e` (Playwright/Chromium), `pnpm build`, `pnpm db:generate` e `pnpm release:check`.
+
+**Onde criar testes:** unitários colocalizados em `src/**/*.test.ts(x)` (descobertos automaticamente por `pnpm test`), integrações em `apps/api/src/**/*.integration.test.ts` e E2E em `apps/web/e2e/*.spec.ts`. Consulte `docs/testing.md`.
+
+- [ ] Fronteiras, shape de pastas, SOLID e regras de segurança (seções 3–7) preservados.
+- [ ] Testes unitários/integração/E2E pertinentes atualizados e `pnpm check` + `pnpm test` passando.
+- [ ] Migrations revisadas (quando houver mudança de schema) e documentação em `docs/` e `CHANGELOG.md` (`Unreleased`) atualizadas para mudanças notáveis.
 
 ## 15. Versionamento e Releases
 
 - Toda mudança notável entra em `CHANGELOG.md` seguindo Keep a Changelog; versões oficiais usam
-  SemVer estável. Durante o desenvolvimento, cada mudança notável é registrada em `Unreleased` e
-  commitada com seus testes e documentação, sem incrementar a versão.
-- Todos os `package.json` do workspace, a entrada do changelog e o badge do README usam sempre a
-  mesma versão. Validar com `pnpm release:check`.
-- A `main` apenas valida. Imagens e GitHub Releases são publicadas exclusivamente por tags
-  `vX.Y.Z`, conforme `docs/releases.md`.
+  SemVer estável (`X.Y.Z`) na `main` e pré-releases beta (`X.Y.Z-beta.N`) na branch `beta`. Durante
+  o desenvolvimento, cada mudança notável é registrada em `Unreleased` e commitada com seus testes e
+  documentação, sem incrementar a versão.
+- Todos os `package.json` do workspace, a entrada do changelog, `OPENMONETIS_VERSION` no
+  `.env.example` e o badge do README (escapando `-` como `--` em betas) usam sempre a mesma versão.
+  Validar com `pnpm release:check`.
+- `main` e `beta` apenas validam na CI. Imagens e GitHub Releases são publicadas exclusivamente por
+  tags anotadas `vX.Y.Z` (na `main`, atualizando `latest`) ou `vX.Y.Z-beta.N` (na `beta`, com tag
+  Docker `beta` e GitHub Pre-release, sem tocar em `latest`), conforme `docs/releases.md`.
 - O deploy parte de features já commitadas, define a versão pelo conjunto desde a última release,
-  consolida `Unreleased` e cria apenas o commit de preparação da versão antes da publicação.
+  consolida `Unreleased` (e eventuais entradas `-beta.N` ao promover para estável na `main`) e cria
+  apenas o commit de preparação da versão antes da publicação.
+- Migrations já publicadas em uma tag `-beta.N` não devem ser editadas in-place; ajustes entram como
+  novas migrations incrementais.
 - Criar ou enviar uma tag publica artefatos externos e exige um pedido explícito e inequívoco para
   publicar uma versão. Pedidos para criar commit ou fazer push, isoladamente, não autorizam tag,
   imagens ou GitHub Release.
@@ -208,13 +214,16 @@ escopo.
   `$openmonetis-commits`, que deve reler e executar integralmente `commits.md` da raiz do projeto.
   O fluxo revisa, documenta em `Unreleased`, valida e cria commits locais da mudança atual, sem
   alterar a versão nem autorizar push, tag, release ou deploy.
-- A mensagem exata e autônoma **"Execute o deploy"** ativa a skill privada
-  `$openmonetis-deploy`, que deve reler e executar integralmente `deploy.md` da raiz do projeto.
-  Exige features já commitadas; prepara e valida a versão final, faz push e acompanha a publicação.
+- As mensagens exatas e autônomas **"Execute o deploy"** (versão estável na `main`) e
+  **"Execute o deploy beta"** (pré-release na `beta`) ativam a skill privada `$openmonetis-deploy`,
+  que deve reler e executar integralmente `deploy.md` da raiz do projeto. Exigem features já
+  commitadas; preparam e validam a versão, fazem push e acompanham a publicação.
 - A mensagem exata e autônoma **"Execute o cleanup"** ativa a skill privada
   `$openmonetis-cleanup` em modo de diagnóstico, sem alterar ou excluir arquivos.
 - A mensagem exata e autônoma **"Execute o cleanup apply"** ativa `$openmonetis-cleanup` em modo de
   aplicação conservadora. Esse gatilho não autoriza commit, push, tag, release ou deploy.
+- Os dois gatilhos de cleanup aceitam caminhos do repositório logo depois da frase (ex.:
+  `Execute o cleanup apps/web`) para limitar o escopo da auditoria.
 - Menções explicativas, condicionais ou entre aspas não acionam nenhum desses fluxos.
 - Se a skill ou seu playbook estiver ausente, vazio ou ilegível, interromper e informar o usuário;
   nunca reconstruir suas instruções por suposição.

@@ -212,6 +212,107 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Subcategorias passam a exibir o próprio ícone na lista de categorias e nas tendências por
   categoria, usando o ícone da categoria principal só quando não têm um ícone definido.
 
+## [0.22.0] - 2026-11-29
+
+Chega o suporte a pré-releases beta com canal isolado no Docker, GitHub Pre-release e instaladores,
+além do aviso de atualizações na tela Novidades. O card Precisa de atenção na Visão geral também
+recebe um refinamento visual para destacar itens urgentes de forma mais sutil.
+
+### Adicionado
+
+- Releases: suporte a versões beta `X.Y.Z-beta.N` com canal isolado no Docker, GitHub Pre-release,
+  instaladores (`OPENMONETIS_CHANNEL=beta`) e aviso de atualizações na tela Novidades.
+- API: campo `isPrerelease` em `GET /releases` e suporte a versões `-beta.N` no contrato `SemanticVersion`.
+
+### Alterado
+
+- Visão geral: o card Precisa de atenção ganhou borda e destaque mais sutis nos itens urgentes,
+  sem repetir o rótulo Urgente em cada cartão.
+
+### Notas de atualização
+
+- API: `GET /releases` passa a incluir `isPrerelease` em cada item e `SemanticVersion` passa a
+  aceitar versões `X.Y.Z-beta.N`. Clientes com validação estrita devem aceitar o novo campo e o
+  formato de pré-release.
+
+## [0.21.0] - 2026-11-28
+
+Chega a tela de Dívidas, com juros e multa na baixa de contas vencidas, pagamentos parciais e
+acordo parcelado. Transferências passam a se repetir e podem deixar a conta negativa quando
+permitido, e a Caixa de entrada e a importação de extratos conciliam lançamentos já registrados
+em vez de duplicá-los.
+
+### Adicionado
+
+- Dívidas: nova tela em Finanças › Dívidas para acompanhar contas vencidas, com juros, pagamentos
+  parciais e acordo parcelado (#7, @asventura96).
+- Baixas: ao pagar uma conta vencida, juros e multa opcionais viram um lançamento separado na
+  categoria Juros e multas (#7, @asventura96).
+- Transferências: podem se repetir de semanal a anual, com prazo final opcional e confirmação de
+  cada ocorrência (#5, @Welington98).
+- Lançamentos recorrentes: nova frequência Quinzenal, a cada 14 dias (#5, @Welington98).
+- Contas: nova opção Permitir saldo negativo, que aceita transferências mesmo sem saldo na origem
+  (#9, @agdc04).
+- Transferências: as listas de origem e destino mostram o saldo atual de cada conta (#9, @agdc04).
+- Caixa de entrada: capturas podem ser conciliadas com lançamentos já registrados, sem duplicar, e
+  a lista sinaliza as que têm correspondência (#6, @Welington98).
+- Importação de lançamentos: linhas que já existem na conta ou no cartão são conciliadas em vez de
+  duplicadas (#4, @Welington98).
+- Importação de lançamentos: cada linha pode ter a própria forma de pagamento e virar
+  transferência com outra conta (#4, @Welington98).
+- Menu do usuário: novo item Apoiar o projeto, que abre o GitHub Sponsors do OpenMonetis.
+- API: rotas `/debts` e campo `lateCharge` nas baixas e no pagamento de contas. Migrations
+  `0040_late_charges` e `0041_debts`.
+- API: transferências recorrentes em `POST /transactions` e frequência `biweekly`. Migration
+  `0038_recurrence_biweekly`.
+- API: campo `allowNegativeBalance` nas contas. Migration `0039_account_negative_balance`.
+- API: `GET /inbox/{id}/matches`, `GET /inbox/matches`, `POST /inbox/{id}/unlink` e campo
+  `resolution` nas capturas. Migration `0036_inbox_reconciliation`.
+- API: `POST /transactions/imports/matches` e, por linha da importação, `paymentMethod`,
+  `resolution` e `type: "transfer"`. Migration `0037_import_reconciliations`.
+
+### Alterado
+
+- Orçamentos, painel e relatórios deixam de contar como despesa os pagamentos de dívidas já
+  registradas (#7, @asventura96).
+- Conciliação: encontra contas pagas com juros e multa pelo total debitado e também concilia
+  pagamentos de dívidas (#7, @asventura96).
+- Transferências: o formulário mostra origem e destino em dois cartões com a cor de cada conta, e
+  o aviso de saldo insuficiente indica a opção Permitir saldo negativo (#9, @agdc04).
+- Contas: a confirmação de exclusão avisa que as transferências avulsas e recorrentes com outras
+  contas também são removidas (#5, @Welington98).
+- Estabelecimentos: a busca de logo aceita o site da marca e mostra até 16 logos.
+- Lançamentos recorrentes: a lista de frequências mostra a cadência de cada opção.
+- Ajustes: no celular, a página abre numa lista de seções, cada uma em página própria.
+- Ajustes: ações de Perfil, Segurança e Dados da conta reorganizadas e alinhadas no celular.
+- API: `GET /establishments/logo/search` devolve até 16 resultados, antes 12.
+
+### Corrigido
+
+- Transferências: editar só a descrição ou a data de uma transferência de conta negativa deixa de
+  ser recusado por saldo insuficiente (#9, @agdc04).
+- Importação de lançamentos: reenviar a mesma planilha XLSX marca como Já importado as linhas que
+  entraram antes.
+- Importação de lançamentos em cartão: linhas já importadas deixam de contar no limite do cartão.
+- Importação de lançamentos: o selo Já importado e o texto de categoria vazia na revisão voltam a
+  aparecer no lugar certo.
+- Caixa de entrada: a revisão de uma captura deixa de oferecer a opção Recorrente, que terminava
+  em erro.
+- Ajustes: as listas de conta e cartão padrão e os ícones das seções ficam alinhados.
+- Celular: listas com busca em folha de seleção, como a de categorias, voltam a rolar.
+- API: corpo JSON malformado ou vazio responde `400 invalid_request` em vez de `500`.
+
+### Notas de atualização
+
+- Banco: seis migrations, de `0036` a `0041`. A `0036_inbox_reconciliation` desvincula capturas
+  duplicadas ligadas ao mesmo lançamento, mantendo-as como processadas; as demais só acrescentam
+  tabelas, colunas, valores de enum e a categoria Juros e multas para cada usuário. Faça backup
+  antes de atualizar e acompanhe `docker compose logs migrator`.
+- API: lançamentos aceitam as origens `lateCharge`, `debtPayment` e `recordedDebtPayment` e trazem
+  `lateChargeAmount` e `lateChargeSource`; capturas trazem `resolution` e contas
+  `allowNegativeBalance`. Clientes com validação estrita devem aceitar os novos valores e campos.
+- Ambiente e Compose: sem mudanças.
+
 ## [0.20.1] - 2026-11-23
 
 O aplicativo instalado pelo Firefox para Android volta a abrir como aplicativo, com o manifesto
@@ -1939,7 +2040,9 @@ API-first, com cliente web em PT-BR, domínio financeiro isolado e implantação
 - Backup e restauração definidos como operações de infraestrutura, cobrindo PostgreSQL, objetos do
   storage e segredos da implantação.
 
-[Unreleased]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.21.0...v0.22.0
+[0.21.0]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.18.0...v0.19.0

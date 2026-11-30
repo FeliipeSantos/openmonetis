@@ -71,7 +71,7 @@ limites atuais e as próximas prioridades.
 ### Testes de integração
 
 `pnpm test` executa a suíte sem banco; as integrações PostgreSQL são comandos separados. Execute as
-suítes relacionadas à mudança, além dos comandos acima. A CI executa todas as quatorze integrações.
+suítes relacionadas à mudança, além dos comandos acima. A CI executa as integrações com PostgreSQL e S3Mock.
 
 | Mudança | Comando | Cobertura principal |
 | --- | --- | --- |
@@ -80,14 +80,17 @@ suítes relacionadas à mudança, além dos comandos acima. A CI executa todas a
 | Etiquetas | `pnpm test:tags:integration` | Persistência, ownership e vínculos de lançamentos e escopos de recorrência. |
 | Recorrências | `pnpm test:recurring:integration` | Ações datadas, histórico, prazo final, projeções e relatórios. |
 | Baixas e vencimentos | `pnpm test:settlements:integration` | Valores efetivos, rateios, extratos, desfazimentos, regras de vencimento e snapshots. |
+| Juros e multa | `pnpm test:late-charges:integration` | Encargos separados na baixa, mês do pagamento, desfazimento, ocorrências recorrentes e conciliação pelo total. |
+| Dívidas | `pnpm test:debts:integration` | Saldo e histórico, pagamentos com movimento de conta, acordos e parcelas, desfazer em ordem e isolamento entre usuários. |
 | Transações e segurança HTTP | `pnpm test:transactions:integration` | API montada com sessões reais, bloqueio de acesso anônimo, isolamento entre usuários, transferências, estornos e concorrência. |
 | Integridade financeira | `pnpm test:financial-integrity:integration` | Baixas e rateios, lotes atômicos, parcelas, recorrências, exportações e permissões de faturas e orçamentos. |
 | Distribuição financeira | `pnpm test:financial-distribution:integration` | Recortes por pessoa, rateios, baixas, previsões, contas fora do saldo e isolamento entre usuários. |
 
-As suítes adicionais de conexões, importação, ajustes, ownership, migrations e storage estão
-listadas em [docs/testing.md](docs/testing.md). Para executar todas, use `pnpm test:integration`
-com PostgreSQL e S3Mock disponíveis. `pnpm test:coverage` gera o relatório e verifica os limites
-mínimos de domínio/services; `pnpm test:e2e` inicia a aplicação isolada para os testes Chromium.
+As suítes adicionais de conexões, importação, caixa de entrada (`inbox`), ajustes, ownership,
+migrations e storage estão listadas em [docs/testing.md](docs/testing.md). Para executar todas, use
+`pnpm test:integration` com PostgreSQL e S3Mock disponíveis. `pnpm test:coverage` gera o relatório e
+verifica os limites mínimos de domínio/services; `pnpm test:e2e` inicia a aplicação isolada para os
+testes Chromium.
 Essa suíte inclui passkeys com autenticador virtual e verificação WebAuthn real. Os comandos
 optativos de storage real usam `pnpm test:storage:live`; consulte o guia para credenciais e limpeza.
 
@@ -104,8 +107,12 @@ O fechamento de uma versão parte dessas mudanças já commitadas e segue o flux
 e atualização sincronizada dos metadados em um commit de preparação da release. Preparar os
 metadados não autoriza criar ou enviar tags.
 
+Entradas do `CHANGELOG.md` são curtas, em texto puro, e citam a issue de origem com quem a abriu,
+como `(#7, @autor)`. Veja [as regras de escrita](docs/releases.md#escrever-no-changelog).
+
 Um pull request deve informar:
 
+- a issue relacionada, quando houver;
 - problema resolvido;
 - decisão de domínio adotada;
 - alterações de contrato ou migration;

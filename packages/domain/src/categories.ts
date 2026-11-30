@@ -8,6 +8,8 @@ export const yieldCategoryName = "Rendimentos";
 export const personSettlementCategoryName = "Repasses";
 export const otherExpenseCategoryName = "Outras despesas";
 export const otherIncomeCategoryName = "Outras receitas";
+/** Suggested for interest and fines paid with a late bill; users may pick any expense category. */
+export const lateChargeCategoryName = "Juros e multas";
 
 export type CategoryCreateDraft = {
   userId: string;
@@ -378,6 +380,7 @@ const defaultCategoryDefinitions: readonly DefaultCategoryDefinition[] = [
       ["Outros", "circle-help"],
     ],
   },
+  { name: lateChargeCategoryName, type: "expense", icon: "clock" },
   {
     name: otherExpenseCategoryName,
     type: "expense",

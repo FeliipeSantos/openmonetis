@@ -18,8 +18,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-Sustainable%20Use%201.0-f97316" alt="Licença Sustainable Use 1.0" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.20.1-f97316" alt="Versão 0.20.1" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.22.0-f97316" alt="Versão 0.22.0" /></a>
   <img src="https://img.shields.io/badge/Docker-self--hosted-2496ED?logo=docker&logoColor=white" alt="Aplicação self-hosted com Docker" />
+  <a href="https://github.com/sponsors/felipegcoutinho"><img src="https://img.shields.io/badge/apoie-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white" alt="Apoie pelo GitHub Sponsors" /></a>
 </p>
 
 <p align="center">
@@ -36,22 +37,25 @@
 
 ## O que você encontra
 
-- contas, cartões, faturas, transações e transferências;
-- parcelas, recorrências, orçamentos que se repetem todo mês, metas com histórico de aportes e
-  contas a pagar;
+- contas, cartões, faturas, transações e transferências (avulsas ou recorrentes, com opção de
+  permitir saldo negativo);
+- parcelas com simulação e antecipação, recorrências (de semanal e quinzenal até anual), orçamentos
+  que se repetem todo mês, metas com histórico de aportes, contas a pagar e acompanhamento de
+  **dívidas** com juros e acordo parcelado;
 - visão geral do mês com widgets configuráveis e o painel **Precisa de atenção**, que reúne faturas
   e contas vencidas ou perto do vencimento, tarefas com prazo, orçamentos estourados e capturas a
   revisar, do mais urgente para o menos urgente;
 - calendário do mês com vencimentos, faturas e tarefas, busca global com **Ctrl K** e calculadora
   com histórico;
-- pessoas, divisões, repasses e gastos compartilhados entre contas;
+- pessoas, divisões, acertos, extratos por e-mail/PDF e gastos compartilhados entre contas;
 - categorias e subcategorias, etiquetas, estabelecimentos com logo, e anotações em forma de nota,
   lista ou tarefa com prazo, além de anexos quando um storage S3 está configurado;
 - relatórios de evolução por categoria, distribuição financeira, compromissos futuros,
   parcelamentos e recorrências;
-- importação por planilha e caixa de entrada do Companion Android com regras configuráveis de
-  categorização e pessoa;
-- temas claro e escuro, e um aplicativo instalável pelo navegador, pensado para o celular;
+- importação por planilha (XLSX) ou extrato OFX e caixa de entrada do Companion Android, ambos com
+  **conciliação** contra lançamentos já registrados e regras configuráveis de categorização e pessoa;
+- modos claro e escuro com múltiplas paletas de temas, e um aplicativo instalável pelo navegador,
+  pensado para o celular;
 - assistente de IA opcional, com diagnóstico da saúde financeira do mês e chat sobre os seus dados,
   usando a própria assinatura de Claude, ChatGPT (Codex) ou a conta Google (Antigravity) de cada
   pessoa.
@@ -90,8 +94,8 @@ Para publicar a aplicação com HTTPS, storage privado e segredos próprios, con
 
 - O OpenMonetis é self-hosted: banco, storage, HTTPS, atualizações e backups são responsabilidade de
   quem mantém a instalação.
-- Não existe integração com Open Finance. Os dados são inseridos manualmente, por planilha ou pelo
-  fluxo de revisão do Companion.
+- Não existe integração com Open Finance. Os dados são inseridos manualmente, por planilha/OFX ou
+  pelo fluxo de revisão do Companion.
 - O único cliente implementado neste monorepo é o web. O Companion Android é um projeto externo
   que usa os endpoints de integração documentados e não substitui um aplicativo mobile completo.
 - O assistente de IA vem desligado. Quando habilitado, os dados do mês saem da instalação para o
@@ -118,8 +122,8 @@ pnpm db:migrate
 pnpm dev
 ```
 
-A aplicação web fica em `http://localhost:7002`, a API em `http://localhost:7001` e o PostgreSQL em
-`127.0.0.1:7000`.
+A aplicação web fica em `http://localhost:7002`, a API em `http://localhost:7001`, o serviço de IA
+opcional em `http://localhost:7003` e o PostgreSQL em `127.0.0.1:7000`.
 
 Para explorar a aplicação com dados, `pnpm db:test-user` cria no banco local o usuário de teste
 `teste@openmonetis.local` (senha `openmonetis-teste`) com seis meses de dados demonstrativos; veja o
@@ -158,23 +162,70 @@ detalhes e as convenções no [`guia de arquitetura`](docs/architecture.md).
 
 ## Documentação
 
+### Operação, arquitetura e desenvolvimento
+
 - [`docs/production-deployment.md`](docs/production-deployment.md): instalação, atualização,
   segurança operacional e backups;
 - [`docs/architecture.md`](docs/architecture.md): camadas, decisões e estrutura do monorepo;
 - [`docs/environment-variables.md`](docs/environment-variables.md): configuração dos serviços e integrações;
-- [`docs/recurring-transactions.md`](docs/recurring-transactions.md): séries, versões, ocorrências e ações de recorrência;
-- [`docs/settlements.md`](docs/settlements.md): baixas efetivas, extratos e contas a pagar;
-- [`docs/calendar.md`](docs/calendar.md): calendário de vencimentos, faturas e tarefas do mês;
-- [`docs/budgets.md`](docs/budgets.md): limites do mês, orçamentos recorrentes e ajustes mensais;
-- [`docs/person-reports.md`](docs/person-reports.md): extrato mensal de cada pessoa externa;
-- [`docs/due-date-rules.md`](docs/due-date-rules.md): calendário compartilhado, ajustes e exceções de vencimento;
-- [`docs/themes.md`](docs/themes.md): modo, temas de cada modo, como adicionar um tema e regras de contraste;
-- [`docs/ai-diagnoses.md`](docs/ai-diagnoses.md): assistente de IA, permissões de dados, serviço
-  `openmonetis-ai` e atualização das CLIs;
-- [`docs/companion-api.md`](docs/companion-api.md): contrato do Companion;
-- [`docs/device-token-secret.md`](docs/device-token-secret.md): geração e rotação do segredo do Companion;
+- [`docs/testing.md`](docs/testing.md): estratégia de testes, integrações PostgreSQL/S3Mock, E2E e cobertura;
 - [`docs/releases.md`](docs/releases.md): preparação, validação e publicação de versões;
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): fluxo para contribuições.
+
+### Contas, cartões e lançamentos
+
+- [`docs/accounts.md`](docs/accounts.md): contas financeiras, rendimentos, ajustes de saldo, fluxo
+  de caixa e exclusão;
+- [`docs/cards-and-invoices.md`](docs/cards-and-invoices.md): cartões, regras de fechamento,
+  faturas, pagamentos parciais e ajustes;
+- [`docs/transactions.md`](docs/transactions.md): origens de lançamento, estornos, ações em lote,
+  cópias, exportação e importação XLSX/OFX;
+- [`docs/installments.md`](docs/installments.md): parcelamentos, simulações e antecipação de
+  parcelas no cartão;
+- [`docs/recurring-transactions.md`](docs/recurring-transactions.md): séries, versões, ocorrências e ações de recorrência;
+- [`docs/settlements.md`](docs/settlements.md): baixas efetivas, juros e multa, extratos e contas a pagar;
+- [`docs/debts.md`](docs/debts.md): dívidas vencidas, pagamentos e acordos parcelados;
+- [`docs/transfers.md`](docs/transfers.md): transferências entre contas, verificação de saldo e
+  saldo negativo permitido;
+- [`docs/reconciliation.md`](docs/reconciliation.md): conciliação de capturas da Caixa de entrada e
+  importação de extratos;
+- [`docs/due-date-rules.md`](docs/due-date-rules.md): calendário compartilhado, ajustes e exceções de vencimento.
+
+### Planejamento, painel e relatórios
+
+- [`docs/dashboard.md`](docs/dashboard.md): snapshot mensal, widgets configuráveis, regras contábeis
+  e painel Precisa de atenção;
+- [`docs/calendar.md`](docs/calendar.md): calendário de vencimentos, faturas e tarefas do mês;
+- [`docs/budgets.md`](docs/budgets.md): limites do mês, orçamentos recorrentes e ajustes mensais;
+- [`docs/goals.md`](docs/goals.md): metas financeiras, vínculo com conta e histórico de aportes;
+- [`docs/notes.md`](docs/notes.md): anotações em texto, listas de verificação, tarefas com prazo e
+  arquivamento;
+- [`docs/commitments.md`](docs/commitments.md): relatório de compromissos futuros;
+- [`docs/financial-distribution.md`](docs/financial-distribution.md): distribuição financeira mensal
+  por categoria e subcategoria;
+- [`docs/category-trends.md`](docs/category-trends.md): evolução mensal por categoria e subcategoria
+  em até 24 meses.
+
+### Pessoas, integrações e aparência
+
+- [`docs/people-and-settlements.md`](docs/people-and-settlements.md): pessoas, divisões e acertos
+  mensais;
+- [`docs/person-connections.md`](docs/person-connections.md): conexões entre pessoas e sincronização
+  de gastos externos;
+- [`docs/person-reports.md`](docs/person-reports.md): extrato mensal de cada pessoa externa;
+- [`docs/inbox-rules.md`](docs/inbox-rules.md): regras de sugestão de categoria e pessoa na Caixa de entrada;
+- [`docs/attachments.md`](docs/attachments.md): anexos de lançamentos e anotações com storage S3;
+- [`docs/companion-api.md`](docs/companion-api.md): contrato do Companion;
+- [`docs/device-token-secret.md`](docs/device-token-secret.md): geração e rotação do segredo do Companion;
+- [`docs/ai-diagnoses.md`](docs/ai-diagnoses.md): assistente de IA, permissões de dados, serviço
+  `openmonetis-ai` e atualização das CLIs;
+- [`docs/themes.md`](docs/themes.md): modo, temas de cada modo, como adicionar um tema e regras de contraste.
+
+## Apoie o projeto
+
+O OpenMonetis é desenvolvido de forma independente. Se ele é útil para você, considere apoiar pelo
+[GitHub Sponsors](https://github.com/sponsors/felipegcoutinho). O apoio ajuda a manter o
+desenvolvimento e não muda nada no que o aplicativo oferece.
 
 ## Licença
 

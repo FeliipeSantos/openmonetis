@@ -3,6 +3,7 @@ import {
   calculateExpenseImpact,
   isExpenseReduction,
   type PaymentMethod,
+  settlesCountedSpending,
   type TransactionCondition,
   type TransactionOrigin,
   type TransactionType,
@@ -389,7 +390,7 @@ function contributesToProjected(entry: DashboardMetricEntry) {
     entry.accountId !== null &&
     !entry.excludeFromBalance &&
     entry.forecastPeriod !== null &&
-    entry.origin !== "invoicePayment" &&
+    !settlesCountedSpending(entry.origin) &&
     entry.origin !== "personSettlement"
   );
 }
@@ -405,7 +406,7 @@ function calculatePeriod(entries: DashboardMetricEntry[], period: string) {
 
     if (
       entry.personRole !== "admin" ||
-      entry.origin === "invoicePayment" ||
+      settlesCountedSpending(entry.origin) ||
       entry.origin === "personSettlement" ||
       entry.excludeFromBalance
     ) {
@@ -459,7 +460,7 @@ function hasPeriodData(
       entry.excludeFromBalance ||
       entry.period !== period ||
       entry.personRole !== "admin" ||
-      entry.origin === "invoicePayment" ||
+      settlesCountedSpending(entry.origin) ||
       entry.origin === "personSettlement" ||
       Math.abs(toCents(entry.amount)) === 0
     ) {
@@ -567,7 +568,7 @@ export function calculateDashboardPaymentStatus(
       entry.period !== period ||
       entry.adminAmount === null ||
       entry.type === "transfer" ||
-      entry.origin === "invoicePayment" ||
+      settlesCountedSpending(entry.origin) ||
       entry.origin === "accountBalanceAdjustment"
     ) {
       continue;
@@ -609,7 +610,7 @@ export function calculateDashboardExpenseDistribution(
     (entry) =>
       entry.period === period &&
       entry.personRole === "admin" &&
-      entry.origin !== "invoicePayment" &&
+      !settlesCountedSpending(entry.origin) &&
       entry.origin !== "accountBalanceAdjustment" &&
       calculateExpenseImpact(entry) !== 0,
   );
@@ -663,7 +664,7 @@ export function calculateDashboardPeopleExpenses(
   for (const entry of entries) {
     if (
       entry.excludeFromBalance ||
-      entry.origin === "invoicePayment" ||
+      settlesCountedSpending(entry.origin) ||
       entry.origin === "accountBalanceAdjustment" ||
       entry.origin === "personSettlement" ||
       (entry.period !== period && entry.period !== previousPeriod)
@@ -741,7 +742,7 @@ function groupCategoryBreakdown(
     if (
       entry.personRole !== "admin" ||
       entry.type === "transfer" ||
-      entry.origin === "invoicePayment" ||
+      settlesCountedSpending(entry.origin) ||
       entry.origin === "accountBalanceAdjustment" ||
       (entry.period !== period && entry.period !== previousPeriod)
     ) {

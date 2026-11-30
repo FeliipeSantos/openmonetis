@@ -1,13 +1,16 @@
+import { lateChargeCategoryName } from "@openmonetis/domain/categories";
 import type { BulkTransactionTarget } from "@openmonetis/domain/transactions";
 import {
   dateOnlyToSafeInstant,
   formatDateInBrazil,
   periodToSafeInstant,
 } from "@openmonetis/shared/date-time";
+import type { CategoryOutput } from "@openmonetis/validators/categories";
 import type {
   CardInvoiceTotalOutput,
   DailyTransactionSummaryOutput,
   InstallmentOptionOutput,
+  TransactionImportResult,
   TransactionInput,
   TransactionOutput,
   TransactionSuggestion,
@@ -217,6 +220,9 @@ export const transactionOriginLabels: Record<TransactionOrigin, string> = {
   accountBalanceAdjustment: "Ajuste de saldo",
   invoiceAdjustment: "Ajuste de fatura",
   personSettlement: "Repasse de pessoa",
+  lateCharge: "Juros e multa",
+  debtPayment: "Pagamento de dívida",
+  recordedDebtPayment: "Pagamento de dívida já registrada",
 };
 
 export const paymentMethodLabels: Record<PaymentMethod, string> = {
@@ -248,6 +254,7 @@ export function formatPaymentMethodTable(
 
 export const recurrenceFrequencyLabels: Record<RecurrenceFrequency, string> = {
   weekly: "Semanal",
+  biweekly: "Quinzenal",
   monthly: "Mensal",
   bimonthly: "Bimestral",
   quarterly: "Trimestral",
@@ -255,12 +262,15 @@ export const recurrenceFrequencyLabels: Record<RecurrenceFrequency, string> = {
   annual: "Anual",
 };
 
-export const recurrenceFrequencyOptionLabels: Record<RecurrenceFrequency, string> = {
-  ...recurrenceFrequencyLabels,
-  bimonthly: "Bimestral (A cada 2 meses)",
-  quarterly: "Trimestral (A cada 3 meses)",
-  semiannual: "Semestral (A cada 6 meses)",
-  annual: "Anual (A cada 12 meses)",
+/** Cadence shown beside each name in the frequency list, so every option reads the same way. */
+export const recurrenceFrequencyHints: Record<RecurrenceFrequency, string> = {
+  weekly: "toda semana",
+  biweekly: "a cada 14 dias",
+  monthly: "todo mês",
+  bimonthly: "a cada 2 meses",
+  quarterly: "a cada 3 meses",
+  semiannual: "a cada 6 meses",
+  annual: "uma vez por ano",
 };
 
 /** How the amount of a new installment purchase was typed. */
@@ -392,6 +402,8 @@ export function serializeFilterSlugs(values: string[]) {
 }
 
 const transactionMutationErrorMessages: Record<string, string> = {
+  IMPORT_MATCH_STALE:
+    "Um lançamento escolhido para conciliar mudou. Escolha a conta de novo para atualizar a lista.",
   INVALID_RECURRING_TRANSITION:
     "A recorrência mudou ou esta data não aceita a ação. Atualize a lista e confira a ocorrência.",
   RECURRING_OCCURRENCE_SETTLED:
@@ -412,10 +424,18 @@ const transactionMutationErrorMessages: Record<string, string> = {
   INVALID_SETTLEMENT_AMOUNT: "Informe um valor maior que zero, com até duas casas decimais.",
   RECURRING_NO_FUTURE_OCCURRENCE: "Não há próximas ocorrências dentro da data final configurada.",
   SETTLEMENT_DATE_FUTURE: "A data do pagamento não pode estar no futuro.",
+  LATE_CHARGE_REQUIRES_SINGLE: "Registre juros e multa em um lançamento por vez.",
+  LATE_CHARGE_UNSUPPORTED: "Juros e multa valem só para despesas pagas por conta.",
+  LATE_CHARGE_CATEGORY_INVALID: "Escolha uma categoria de despesa para os juros e a multa.",
+  INVALID_LATE_CHARGE_AMOUNT:
+    "Informe juros e multa maiores que zero, com até duas casas decimais.",
   validation_error: "Revise os campos destacados e tente novamente.",
   CARD_LIMIT_EXCEEDED: "O valor ultrapassa o limite disponível do cartão.",
-  INSUFFICIENT_TRANSFER_BALANCE: "O valor ultrapassa o saldo disponível da conta de origem.",
+  INSUFFICIENT_TRANSFER_BALANCE:
+    "O valor ultrapassa o saldo da conta de origem. Para registrar mesmo assim, ative “Permitir saldo negativo” na conta.",
   INVOICE_ALREADY_PAID: "A fatura selecionada já foi paga. Escolha outra fatura.",
+  SOURCE_RECURRING_TRANSACTION_UNSUPPORTED:
+    "Capturas e lançamentos compartilhados não podem virar recorrências. Escolha única ou parcelada.",
   PERSON_NOT_FOUND: "A pessoa selecionada não está mais disponível. Atualize a página.",
   SPLIT_PERSON_NOT_FOUND: "Uma das pessoas da divisão não está mais disponível. Revise a divisão.",
   CATEGORY_NOT_FOUND: "A categoria selecionada não está mais disponível. Escolha outra.",
@@ -815,4 +835,46 @@ export function getTransactionTypeTab(type: TransactionsSearch["type"]): Transac
 export function formatPaidInvoicePeriod(period: string) {
   const month = formatDateInBrazil(periodToSafeInstant(period), { month: "long" });
   return `${month}/${period.slice(0, 4)}`;
+}
+
+/** One sentence with what the import created, recognised and left out. */
+export function describeImportResult(
+  result: Pick<TransactionImportResult, "imported" | "skipped" | "reconciled" | "settled">,
+) {
+  const parts = [
+    result.imported === 1 ? "1 lançamento importado" : `${result.imported} lançamentos importados`,
+  ];
+  if (result.reconciled)
+    parts.push(
+      result.reconciled === 1
+        ? "1 conciliado com lançamento existente"
+        : `${result.reconciled} conciliados com lançamentos existentes`,
+    );
+  if (result.settled)
+    parts.push(result.settled === 1 ? "1 efetivado" : `${result.settled} efetivados`);
+  if (result.skipped)
+    parts.push(
+      result.skipped === 1
+        ? "1 já importado ignorado"
+        : `${result.skipped} já importados ignorados`,
+    );
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}`;
+}
+
+/** The suggested category for interest and fines, when the user still has it. */
+export function getDefaultLateChargeCategoryId(categories: CategoryOutput[]) {
+  return (
+    categories.find(
+      (category) =>
+        category.type === "expense" &&
+        !category.isSystem &&
+        !category.parentId &&
+        category.name.trim().toLocaleLowerCase("pt-BR") ===
+          lateChargeCategoryName.toLocaleLowerCase("pt-BR"),
+    )?.id ?? ""
+  );
+}
+
+export function formatDaysPaidLate(days: number) {
+  return days === 1 ? "Pago com 1 dia de atraso." : `Pago com ${days} dias de atraso.`;
 }

@@ -3,6 +3,7 @@ import test from "node:test";
 import type { TransactionSuggestion } from "@openmonetis/validators/transactions";
 import {
   describeBulkTransactionAction,
+  describeImportResult,
   findTransactionSuggestions,
   formatBulkTransactionResult,
   formatCardInvoiceTotalDetail,
@@ -16,6 +17,7 @@ import {
   formatTransactionSettlementSummary,
   getTransactionDateLabel,
   getTransactionDaySummaryLines,
+  getTransactionMutationErrorMessage,
   getTransactionOccurrenceDateLabel,
   getTransactionSettlementAction,
   getTransactionSettlementLabel,
@@ -413,4 +415,29 @@ test("details name the date after the entry type, also for recurring occurrences
   assert.equal(getTransactionOccurrenceDateLabel("income"), "Data do recebimento");
   assert.equal(getTransactionOccurrenceDateLabel("expense"), "Data da despesa");
   assert.equal(getTransactionOccurrenceDateLabel("transfer"), "Data da transferência");
+});
+
+test("import results list what was created, recognised and left out", () => {
+  assert.equal(
+    describeImportResult({ imported: 3, reconciled: 0, settled: 0, skipped: 0 }),
+    "3 lançamentos importados",
+  );
+  assert.equal(
+    describeImportResult({ imported: 1, reconciled: 2, settled: 1, skipped: 1 }),
+    "1 lançamento importado, 2 conciliados com lançamentos existentes, 1 efetivado e 1 já importado ignorado",
+  );
+});
+
+test("a source item turned into a recurrence gets a clear Portuguese message", () => {
+  assert.equal(
+    getTransactionMutationErrorMessage({ code: "SOURCE_RECURRING_TRANSACTION_UNSUPPORTED" }),
+    "Capturas e lançamentos compartilhados não podem virar recorrências. Escolha única ou parcelada.",
+  );
+});
+
+test("a transfer blocked by the balance points to the account option that allows it", () => {
+  assert.match(
+    getTransactionMutationErrorMessage({ code: "INSUFFICIENT_TRANSFER_BALANCE" }),
+    /Permitir saldo negativo/,
+  );
 });

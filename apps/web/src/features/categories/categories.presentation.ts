@@ -209,3 +209,11 @@ export function getSubcategoryCountLabel(count: number, searching = false) {
       : `${count} ${count === 1 ? "subcategoria" : "subcategorias"}`;
   return searching && count > 0 ? `${label} na busca` : label;
 }
+
+/** Expense categories the user created or kept, labelled and sorted for a picker. */
+export function getUserExpenseCategoryOptions(categories: CategoryOutput[]) {
+  return categories
+    .filter((category) => category.type === "expense" && !category.isSystem)
+    .map((category) => ({ ...category, label: getCategoryLabel(category) }))
+    .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
+}

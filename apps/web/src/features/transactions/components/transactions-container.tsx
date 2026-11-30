@@ -1,3 +1,4 @@
+import { canReceiveLateCharge } from "@openmonetis/domain/settlements";
 import { getCurrentPeriodInBrazil } from "@openmonetis/shared/date-time";
 import type {
   TransactionActionScope,
@@ -227,6 +228,8 @@ export function TransactionsContainer({
               plannedAmount: item.plannedAmount ?? item.displayAmount,
               accountId: item.accountId,
               divided: selected.some((entry) => entry.isDivided),
+              dueDate: item.dueDate,
+              allowsLateCharge: ids.length === 1 && canReceiveLateCharge(item),
             });
             return;
           }
@@ -242,7 +245,9 @@ export function TransactionsContainer({
                   : item?.type === "transfer"
                     ? "Transferência confirmada"
                     : "Pagamento registrado"
-                : "Lançamento marcado em aberto",
+                : item?.lateChargeAmount
+                  ? "Lançamento marcado em aberto. Os juros e a multa foram removidos."
+                  : "Lançamento marcado em aberto",
               {
                 action:
                   isSettled && item && !item.isDivided
@@ -287,6 +292,8 @@ export function TransactionsContainer({
               plannedAmount: selected.plannedAmount ?? selected.displayAmount,
               accountId: selected.accountId,
               divided: selected.isDivided,
+              dueDate: selected.dueDate,
+              allowsLateCharge: canReceiveLateCharge(selected),
             });
             return;
           }
@@ -305,8 +312,12 @@ export function TransactionsContainer({
               isSettled
                 ? item?.type === "income"
                   ? "Recebimento registrado"
-                  : "Pagamento registrado"
-                : "Lançamento marcado em aberto",
+                  : item?.type === "transfer"
+                    ? "Transferência confirmada"
+                    : "Pagamento registrado"
+                : item?.lateChargeAmount
+                  ? "Lançamento marcado em aberto. Os juros e a multa foram removidos."
+                  : "Lançamento marcado em aberto",
             );
           } catch {
             toast.error("Não foi possível atualizar a situação");
@@ -384,6 +395,7 @@ export function TransactionsContainer({
           key={`${settlementTarget.ids?.join(",") ?? settlementTarget.recurringRuleId}:${settlementTarget.purchaseDate ?? ""}`}
           target={settlementTarget}
           accounts={accountsQuery.data ?? []}
+          categories={categoriesQuery.data ?? []}
           onClose={() => setSettlementTarget(null)}
           onConfirm={async (values) => {
             if (settlementTarget.ids)

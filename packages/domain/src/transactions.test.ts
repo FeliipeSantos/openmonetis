@@ -21,6 +21,7 @@ import {
   maximumRecurrenceOccurrenceCount,
   mergeTransferLegs,
   previewInstallmentOptions,
+  projectTransferOccurrenceLegs,
   rebalanceTwoAmountShares,
   rebalanceTwoPercentageShares,
   resolveEditedTransactionPeriod,
@@ -33,6 +34,7 @@ import {
   summarizeTransactionSelection,
   summarizeTransactionsByDay,
   type TransactionSelectionItem,
+  transferEditNeedsBalanceCheck,
 } from "./transactions";
 
 test("transfers conserve cents between distinct source and destination accounts", () => {
@@ -103,6 +105,45 @@ test("transfer balance checks reject overspending, negative balances and nonfini
       InsufficientTransferBalanceError,
     );
   }
+});
+
+test("an account that allows a negative balance accepts any valid transfer amount", () => {
+  for (const availableBalance of [0, -150, 10.01]) {
+    assert.doesNotThrow(() =>
+      assertTransferWithinAvailableBalance({
+        amount: 150,
+        availableBalance,
+        allowsNegativeBalance: true,
+      }),
+    );
+  }
+  for (const amount of [0, -1, NaN, Infinity]) {
+    assert.throws(
+      () =>
+        assertTransferWithinAvailableBalance({
+          amount,
+          availableBalance: 100,
+          allowsNegativeBalance: true,
+        }),
+      InsufficientTransferBalanceError,
+      "an invalid amount is refused even when the balance may go negative",
+    );
+  }
+});
+
+test("editing a settled transfer checks the balance only when it takes more or moves", () => {
+  const previous = { accountId: "checking", amount: -150, isSettled: true };
+  const check = (next: { accountId: string; amount: number }, before = previous) =>
+    transferEditNeedsBalanceCheck({ previous: before, next });
+  assert.equal(check({ accountId: "checking", amount: 150 }), false, "same amount, same account");
+  assert.equal(check({ accountId: "checking", amount: 100 }), false, "a smaller amount");
+  assert.equal(check({ accountId: "checking", amount: 150.01 }), true, "a larger amount");
+  assert.equal(check({ accountId: "savings", amount: 150 }), true, "another source account");
+  assert.equal(
+    check({ accountId: "checking", amount: 150 }, { ...previous, isSettled: false }),
+    true,
+    "settling a pending transfer moves money for the first time",
+  );
 });
 
 test("partial and final refunds consume the remaining original amount exactly", () => {
@@ -318,6 +359,7 @@ test("recurrence end date keeps exactly the requested number of occurrences", ()
     { frequency: "monthly", startDate: "2026-11-15", occurrenceCount: 12, endDate: "2027-10-15" },
     { frequency: "monthly", startDate: "2026-01-31", occurrenceCount: 3, endDate: "2026-03-31" },
     { frequency: "weekly", startDate: "2026-11-02", occurrenceCount: 4, endDate: "2026-11-23" },
+    { frequency: "biweekly", startDate: "2026-11-02", occurrenceCount: 4, endDate: "2026-12-14" },
     { frequency: "quarterly", startDate: "2026-11-10", occurrenceCount: 10, endDate: "2029-02-10" },
     { frequency: "annual", startDate: "2024-02-29", occurrenceCount: 2, endDate: "2025-02-28" },
     {
@@ -779,4 +821,47 @@ test("a partly paid invoice exports what is still due; the others export their t
   assert.equal(amount(-500, 500, 0), -500);
   // Refunds on the income tab are not a debt, even if the invoice itself was partly paid.
   assert.equal(amount(40, 150, 350), 40);
+});
+
+test("a recurring transfer occurrence projects the same signed legs as a persisted transfer", () => {
+  assert.deepEqual(
+    projectTransferOccurrenceLegs({
+      sourceAccountId: "source",
+      destinationAccountId: "destination",
+      amount: -300.01,
+    }),
+    [
+      { accountId: "source", amount: -300.01, transferLeg: "source" },
+      { accountId: "destination", amount: 300.01, transferLeg: "destination" },
+    ],
+  );
+  assert.throws(() =>
+    projectTransferOccurrenceLegs({
+      sourceAccountId: "same",
+      destinationAccountId: "same",
+      amount: 1,
+    }),
+  );
+});
+
+test("a biweekly recurrence repeats every 14 days across month and year boundaries", () => {
+  const datesIn = (period: string, startDate = "2026-01-05") =>
+    listRecurrenceDatesInPeriod({ startDate, endDate: null, frequency: "biweekly", period });
+  assert.deepEqual(datesIn("2026-01"), ["2026-01-05", "2026-01-19"]);
+  assert.deepEqual(datesIn("2026-02"), ["2026-02-02", "2026-02-16"]);
+  // Some months hold three occurrences, as in a pay-every-other-week schedule.
+  assert.deepEqual(datesIn("2026-03"), ["2026-03-02", "2026-03-16", "2026-03-30"]);
+  assert.deepEqual(datesIn("2027-01"), ["2027-01-04", "2027-01-18"]);
+  assert.deepEqual(datesIn("2025-12"), [], "nothing before the start");
+  assert.deepEqual(
+    listRecurrenceDatesInPeriod({
+      startDate: "2026-01-05",
+      endDate: null,
+      recurrenceEndDate: "2026-02-02",
+      frequency: "biweekly",
+      period: "2026-02",
+    }),
+    ["2026-02-02"],
+    "the deadline is inclusive",
+  );
 });
