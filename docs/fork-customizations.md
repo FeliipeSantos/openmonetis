@@ -63,6 +63,7 @@ para a lista completa.
 | Campo opcional "Horário" ao lado da data (despesa, receita e transferência; recorrência não tem), exibido nos detalhes e preenchido pela Caixa de entrada | `transaction-basic-fields.tsx`, `transaction-form.validation.ts`, `transactions.service.ts` (`purchaseTime`), `inbox-process-defaults.ts`, migração `0035` | — |
 | Fatura do cartão agrupada por dia, com Saídas/Entradas e "Fatura" acumulada no fim de cada dia; horário visível em cada linha | `summarizeTransactionsByDay` (domain), `dailySummaries` em `transactions.service.ts`, `transaction-day-summary.tsx`, `card-invoices-page.tsx` (`daySummary`) | — |
 | Em Lançamentos, compras no cartão viram uma linha por fatura (soma do mês, link para a fatura); qualquer filtro mostra as compras | `summarizeCardInvoiceTotals` (domain), `collapseCardPurchases`/`cardInvoices` em `transactions.service.ts`, `transaction-card-invoice-total.tsx`, `transactions-container.tsx` | — |
+| Exportar a fatura em PDF (tela da fatura e modal), no layout do relatório modelo: cabeçalho, faixa do cartão na cor do logo, dias com Saídas/Fatura; pagamento até o fechamento entra como antecipado | `invoice-statements` em domain, validators, API (`GET /invoice-statements/{cardId}/{period}`) e web (`invoice-statements.pdf.ts`, dependência `pdf-lib`); `onExportPdf` em `transactions-export-menu.tsx`, `transactions-mobile-actions-menu.tsx`, `transactions-screen.tsx`, `transactions-container.tsx`; `loadLogoColors` em `useLogoColors.ts` | — |
 | Exportar em Lançamentos sai consolidado como a tela (uma linha por fatura; pagamento parcial exporta só o que falta) | `getCardInvoiceExportAmount` (domain), `exportTransactions` em `transactions.service.ts`, `transactions-export.ts`, `listCardInvoiceDueDates` em `app.ts` | — |
 | Botão Exportar na fatura do cartão e no extrato da conta, ao lado de "Selecionar" | `card-invoices-page.tsx`, `account-statement-page.tsx` (`export` no `scope`) | — |
 | Rodapé de Lançamentos conta compras de fatura paga em Efetivadas, e o valor já pago de uma fatura em aberto (pagamento antecipado/parcial) também | `summarizeListingTotals` (`invoicePaid`, `invoicePaidAmounts`), `transactions.service.ts`, `app.ts` (`paidAmount`) | `287b025` |
@@ -278,6 +279,8 @@ Os testes do fork que precisam continuar passando:
   antecipado e repasses cobrindo os lançamentos mais antigos;
 - `apps/api/src/services/invoices.service.test.ts` e `person-settlements.service.test.ts`: pagar o
   restante pela última conta, repasse no mês da tela e lista de lançamentos dos Acertos;
+- `packages/domain/src/invoice-statements.test.ts`, `apps/api/src/services/invoice-statements.service.test.ts`
+  e `apps/web/src/features/invoice-statements/invoice-statements.pdf.test.ts`: fatura em PDF;
 - `apps/api/src/fork-customizations.integration.test.ts` (`pnpm test:fork:integration`): receitas
   parceladas no Comprometimento e a parte da pessoa paga na fatura contando como repasse.
 
@@ -298,6 +301,7 @@ Testes de integração do upstream adaptados ao fork (revise-os em cada merge, m
   falhava em cerca de 25% das execuções.
 - `apps/web/e2e/recurring-transfers.spec.ts` e `negative-balance-transfers.spec.ts`: criam a
   transferência pela **aba Transferências** do fork, e não pelo menu "Outros tipos de lançamento";
+  o primeiro também ordena as ocorrências por data, porque falhava no começo do mês;
 - `apps/api/src/inbox-migration.integration.test.ts`: a migração se chama
   `0040_inbox_reconciliation` no fork.
 

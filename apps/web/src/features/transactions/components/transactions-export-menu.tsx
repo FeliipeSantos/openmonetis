@@ -1,4 +1,4 @@
-import { ChevronDown, Download, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
+import { ChevronDown, Download, FileDown, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,10 +11,12 @@ import type { TransactionsScreenProps } from "./transactions-screen.types";
 
 export function TransactionsExportMenu({
   onExport,
+  onExportPdf,
   pending,
   disabled,
 }: {
   onExport: NonNullable<TransactionsScreenProps["onExport"]>;
+  onExportPdf?: TransactionsScreenProps["onExportPdf"];
   pending: boolean;
   disabled: boolean;
 }) {
@@ -39,6 +41,12 @@ export function TransactionsExportMenu({
             <FileSpreadsheet aria-hidden="true" />
             Exportar Excel (.xlsx)
           </DropdownMenuItem>
+          {onExportPdf ? (
+            <DropdownMenuItem onClick={onExportPdf}>
+              <FileDown aria-hidden="true" />
+              Exportar fatura em PDF
+            </DropdownMenuItem>
+          ) : null}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

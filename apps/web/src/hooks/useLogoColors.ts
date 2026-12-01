@@ -59,6 +59,11 @@ export function useLogoColors(src?: string | null) {
   return colors;
 }
 
+/** The same colours outside React, e.g. to paint an exported document. */
+export function loadLogoColors(src: string) {
+  return extractLogoColors(src, `${logoColorAlgorithmVersion}:${src}`);
+}
+
 function extractLogoColors(src: string, cacheKey: string) {
   const pending = pendingExtractions.get(cacheKey);
   if (pending) return pending;

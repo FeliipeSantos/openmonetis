@@ -68,7 +68,7 @@ type TransactionsScope = {
   periodNavigationPlacement?: "afterPageHeader" | "afterSummary";
   contentNavigation?: ReactNode;
   contentOverride?: ReactNode;
-  export?: { fileLabel: string };
+  export?: { fileLabel: string; onPdf?: () => void; pdfPending?: boolean };
   /** Groups the listing by day with a consolidated footer (e.g. card invoices). */
   daySummary?: TransactionDaySummaryOptions;
 };
@@ -178,7 +178,8 @@ export function TransactionsContainer({
                 )
             : undefined
         }
-        isExporting={exportMutation.isPending}
+        onExportPdf={scope?.export?.onPdf}
+        isExporting={exportMutation.isPending || scope?.export?.pdfPending === true}
         accountStatement={scope?.view === "accountStatement"}
         cardInvoices={transactionsQuery.data?.cardInvoices}
         totals={transactionsQuery.data?.totals}

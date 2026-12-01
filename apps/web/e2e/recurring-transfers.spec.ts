@@ -115,7 +115,10 @@ test("a biweekly transfer created in the form repeats every 14 days and moves mo
       request,
       `/transactions?period=${of}&pageSize=100`,
     );
-    return listing.items.filter((item) => item.name === "Aporte na reserva");
+    // The listing comes newest first; a month may hold up to three occurrences.
+    return listing.items
+      .filter((item) => item.name === "Aporte na reserva")
+      .sort((left, right) => left.purchaseDate.localeCompare(right.purchaseDate));
   }
   const thisMonth = await occurrences(period);
   const following = await occurrences(nextPeriod(period));
@@ -144,7 +147,7 @@ test("a biweekly transfer created in the form repeats every 14 days and moves mo
   expect(await balances(), "a pending occurrence does not move money").toEqual([1000, 0]);
 
   await page.reload();
-  const row = page.getByRole("row").filter({ hasText: "Aporte na reserva" }).first();
+  const row = page.getByRole("row").filter({ hasText: "Aporte na reserva" }).last();
   // The list marks the occurrence as recurring; a transfer settles in one click, without a dialog.
   await expect(row.getByText("Recorrente")).toBeVisible();
   await row.getByRole("button", { name: /Em aberto/ }).click();

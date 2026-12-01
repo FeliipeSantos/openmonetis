@@ -49,6 +49,7 @@ import { SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { accountsQueryOptions } from "@/features/accounts/accounts.queries";
 import { cardQueryOptions } from "@/features/cards/cards.queries";
 import { DueDateIndicator } from "@/features/due-date-rules/components/due-date-indicator";
+import { useExportInvoicePdfMutation } from "@/features/invoice-statements/invoice-statements.mutations";
 import { AdjustInvoiceDialog } from "@/features/invoices/components/adjust-invoice-dialog";
 import { InvoiceDatesDialog } from "@/features/invoices/components/invoice-dates-dialog";
 import { InvoicePaymentDialog } from "@/features/invoices/components/invoice-payment-dialog";
@@ -88,6 +89,7 @@ export function CardInvoicesPage({ cardId, search, onSearchChange }: CardInvoice
   const peopleQuery = useQuery(peopleQueryOptions());
   const accountsQuery = useQuery(accountsQueryOptions());
   const replaceMutation = useReplaceCardMutation();
+  const exportPdf = useExportInvoicePdfMutation();
   const [editOpen, setEditOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [openingPayment, setOpeningPayment] = useState(false);
@@ -157,7 +159,11 @@ export function CardInvoicesPage({ cardId, search, onSearchChange }: CardInvoice
                 paymentMethod: "credit_card" as const,
               },
               createTypes: ["income", "expense"] as const,
-              export: { fileLabel: cardQuery.data.name },
+              export: {
+                fileLabel: cardQuery.data.name,
+                onPdf: () => exportPdf.mutate({ cardId, period: selectedPeriod }),
+                pdfPending: exportPdf.isPending,
+              },
               header: {
                 breadcrumbs: [
                   { label: "Visão geral", href: "/dashboard" },

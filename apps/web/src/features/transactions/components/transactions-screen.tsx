@@ -70,6 +70,7 @@ export function TransactionsScreen({
   allowCreate = true,
   allowImport = false,
   onExport,
+  onExportPdf,
   isExporting = false,
   createDefaults,
   createTypes = defaultCreateTypes,
@@ -366,6 +367,7 @@ export function TransactionsScreen({
             {onExport && isMobile !== true ? (
               <TransactionsExportMenu
                 onExport={onExport}
+                onExportPdf={onExportPdf}
                 pending={isExporting}
                 disabled={isLoading || hasLoadError || isUpdating === true || totalItems === 0}
               />
@@ -489,6 +491,7 @@ export function TransactionsScreen({
               onExport
                 ? {
                     onExport,
+                    onExportPdf,
                     pending: isExporting,
                     disabled: isUpdating === true || totalItems === 0,
                   }

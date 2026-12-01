@@ -1,5 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Ellipsis, FileSpreadsheet, FileText, FileUp, ListChecks, Loader2 } from "lucide-react";
+import {
+  Ellipsis,
+  FileDown,
+  FileSpreadsheet,
+  FileText,
+  FileUp,
+  ListChecks,
+  Loader2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,6 +21,7 @@ import type { TransactionsScreenProps } from "./transactions-screen.types";
 
 export type TransactionsMobileExport = {
   onExport: NonNullable<TransactionsScreenProps["onExport"]>;
+  onExportPdf?: TransactionsScreenProps["onExportPdf"];
   pending: boolean;
   disabled: boolean;
 };
@@ -72,6 +81,12 @@ export function TransactionsMobileActionsMenu({
                 <FileSpreadsheet aria-hidden="true" />
                 Exportar Excel (.xlsx)
               </DropdownMenuItem>
+              {exportOptions.onExportPdf ? (
+                <DropdownMenuItem disabled={exportUnavailable} onClick={exportOptions.onExportPdf}>
+                  <FileDown aria-hidden="true" />
+                  Exportar fatura em PDF
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuGroup>
           </>
         ) : null}

@@ -9,6 +9,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Adicionado
 
+- Fatura do cartão: **Exportar fatura em PDF**, na tela da fatura e no modal, com cabeçalho, cor e
+  logo do cartão, lançamentos por dia com Saídas e Fatura acumulada, parcelas e tags. Pagamentos
+  feitos até o fechamento aparecem como antecipados.
+- API: `GET /invoice-statements/{cardId}/{period}` devolve a fatura dia a dia.
 - O ícone da aba do navegador (favicon) passa a ser o mesmo símbolo do cabeçalho, com a cor do
   tema: coral no tema OpenMonetis, branco nos outros temas escuros e preto nos claros. O ícone do
   aplicativo instalado no celular continua fixo.

@@ -92,6 +92,7 @@ import { createGoalsRoute } from "./routes/goals";
 import { createCompanionInboxRoute, createInboxRoute } from "./routes/inbox";
 import { createInboxRulesRoute } from "./routes/inbox-rules";
 import { createInstallmentsRoute } from "./routes/installments";
+import { createInvoiceStatementsRoute } from "./routes/invoice-statements";
 import { createInvoicesRoute } from "./routes/invoices";
 import { createNotesRoute } from "./routes/notes";
 import { createNotificationsRoute } from "./routes/notifications";
@@ -139,6 +140,7 @@ import { createGoalsService } from "./services/goals.service";
 import { createInboxService } from "./services/inbox.service";
 import { createInboxRulesService } from "./services/inbox-rules.service";
 import { createInstallmentsService } from "./services/installments.service";
+import { createInvoiceStatementsService } from "./services/invoice-statements.service";
 import { createInvoicesService } from "./services/invoices.service";
 import { createNotesService } from "./services/notes.service";
 import { createNotificationsService } from "./services/notifications.service";
@@ -356,6 +358,15 @@ const dueDateRulesService = createDueDateRulesService(
   },
 );
 const dueDateRulesRoute = createDueDateRulesRoute(dueDateRulesService);
+const invoiceStatementsRoute = createInvoiceStatementsRoute(
+  createInvoiceStatementsService({
+    listCards: cardsService.list,
+    listTransactions: async (userId, query) =>
+      (await transactionsService.listTransactions(userId, query, false)).items,
+    listTags: (userId) => tagsRepository.listForUser(userId),
+    listPeople: (userId) => peopleRepository.listByUser(userId),
+  }),
+);
 const calendarRoute = createCalendarRoute(
   createCalendarService({
     bills: billsService,
@@ -517,6 +528,8 @@ app.use(
     key: (context) => `debts:${context.get("userId")}`,
   }),
 );
+app.use("/invoice-statements/*", privateCache);
+app.use("/invoice-statements/*", requireAuth);
 app.use("/calendar", privateCache);
 app.use("/calendar", requireAuth);
 app.use("/bills", privateCache);
@@ -849,6 +862,7 @@ app.route("/budgets", budgetsRoute);
 app.route("/goals", goalsRoute);
 app.route("/debts", debtsRoute);
 app.route("/bills", billsRoute);
+app.route("/invoice-statements", invoiceStatementsRoute);
 app.route("/calendar", calendarRoute);
 app.route("/categories", categoriesRoute);
 app.route("/tags", tagsRoute);

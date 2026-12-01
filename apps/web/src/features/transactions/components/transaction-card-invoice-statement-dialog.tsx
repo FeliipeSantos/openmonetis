@@ -6,7 +6,15 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Image } from "@unpic/react";
-import { ChevronLeft, ChevronRight, CreditCard, ExternalLink, RefreshCw } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  ExternalLink,
+  FileDown,
+  Loader2,
+  RefreshCw,
+} from "lucide-react";
 import { useState } from "react";
 import { MoneyValue } from "@/components/money-value";
 import { Button } from "@/components/ui/button";
@@ -20,6 +28,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { cardsQueryOptions } from "@/features/cards/cards.queries";
 import { CategoryIcon } from "@/features/categories/category-icons";
+import { useExportInvoicePdfMutation } from "@/features/invoice-statements/invoice-statements.mutations";
 import { getInvoiceOwnShare } from "@/features/invoices/invoice-own-share";
 import { invoicesQueryOptions } from "@/features/invoices/invoices.queries";
 import { peopleQueryOptions } from "@/features/people/people.queries";
@@ -222,6 +231,7 @@ function StatementBody({
   }
   const total = summary?.amount ?? Math.abs(query.data?.totals.total ?? 0);
   const invoicesQuery = useQuery(invoicesQueryOptions(period));
+  const exportPdf = useExportInvoicePdfMutation();
   const ownShare = getInvoiceOwnShare(
     invoicesQuery.data?.items.find((item) => item.cardId === invoice.cardId),
   );
@@ -322,7 +332,21 @@ function StatementBody({
         ) : null}
       </div>
 
-      <div className="flex justify-end border-t pt-4">
+      <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+        <Button
+          disabled={exportPdf.isPending || items.length === 0}
+          onClick={() => exportPdf.mutate({ cardId: invoice.cardId, period })}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {exportPdf.isPending ? (
+            <Loader2 aria-hidden="true" className="animate-spin" />
+          ) : (
+            <FileDown aria-hidden="true" />
+          )}
+          Exportar PDF
+        </Button>
         <Button asChild size="sm" variant="outline">
           <Link params={{ cardId: invoice.cardId }} search={{ period }} to="/cards/$cardId">
             <ExternalLink aria-hidden="true" /> Abrir fatura completa

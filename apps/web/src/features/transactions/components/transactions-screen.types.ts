@@ -78,6 +78,8 @@ export type TransactionsScreenProps = {
   allowCreate?: boolean;
   allowImport?: boolean;
   onExport?: (format: ExportTransactionsQuery["format"]) => void;
+  /** Offers the listing as a PDF, on the screens that have one (a card invoice). */
+  onExportPdf?: () => void;
   isExporting?: boolean;
   createDefaults?: TransactionCreateDefaults;
   createTypes?: readonly TransactionCreateType[];

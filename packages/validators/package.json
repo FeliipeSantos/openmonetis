@@ -15,6 +15,7 @@
     "./financial-distribution": "./src/financial-distribution.ts",
     "./dashboard": "./src/dashboard.ts",
     "./installments": "./src/installments.ts",
+    "./invoice-statements": "./src/invoice-statements.ts",
     "./invoices": "./src/invoices.ts",
     "./people": "./src/people.ts",
     "./person-reports": "./src/person-reports.ts",
