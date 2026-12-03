@@ -1,4 +1,4 @@
-# Versão modificada (fork FeliipeSantos/openmonetis-v2, branch custom).
+# Versão modificada (fork FeliipeSantos/openmonetis, branch custom).
 #
 # O Docker Compose carrega este arquivo junto com o compose.yml: em vez de baixar as
 # imagens publicadas pelo projeto original, constrói as imagens a partir deste código.

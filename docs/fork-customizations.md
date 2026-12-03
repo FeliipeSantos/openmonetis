@@ -1,6 +1,6 @@
 # Alterações do fork e roteiro de atualização
 
-Este fork (`FeliipeSantos/openmonetis-v2`, branch `custom`) parte do OpenMonetis original
+Este fork (`FeliipeSantos/openmonetis`, branch `custom`) parte do OpenMonetis original
 (`felipegcoutinho/openmonetis-v2`) e acrescenta mudanças próprias. Este documento serve para trazer
 novas versões do original sem perder essas mudanças:
 
@@ -17,7 +17,7 @@ novas versões do original sem perder essas mudanças:
 | Item | Valor |
 | --- | --- |
 | Branch de trabalho | `custom` (é dele que a VPS constrói as imagens) |
-| Remote `origin` | `https://github.com/FeliipeSantos/openmonetis-v2` |
+| Remote `origin` | `https://github.com/FeliipeSantos/openmonetis` |
 | Remote `upstream` | `https://github.com/felipegcoutinho/openmonetis-v2`, somente leitura (o push aponta para um endereço inválido de propósito) |
 | Base atual | `v0.22.0` do upstream (sem os orçamentos recorrentes da v0.18.0; ver seção 8) |
 | Imagens | `compose.override.yml` constrói `api`, `web` e `migrator` a partir deste código; o serviço opcional `ai` continua com a imagem oficial |
