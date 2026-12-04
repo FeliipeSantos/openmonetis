@@ -75,6 +75,7 @@ import {
   projectTransferOccurrenceLegs,
   resolveEditedTransactionPeriod,
   resolveInstallmentPurchaseTotal,
+  settlesCountedSpending,
   splitAmountIntoInstallments,
   summarizeCardInvoiceTotals,
   summarizeListingTotals,
@@ -1870,11 +1871,23 @@ export function createTransactionsService(
       };
     const dueDateVersions = await dueDateRulesReader.listVersions(userId);
     const accountStatement = query.view === "accountStatement";
+    // Fork: on the consolidated expense tab, each card invoice is worth what it charges, so the
+    // card credits (refunds, discounts) it nets are read along with the expenses.
+    const netsCardCredits =
+      query.collapseCardPurchases === true &&
+      !accountStatement &&
+      query.type === "expense" &&
+      !hasListingFilter(query);
+    const isCardCredit = (item: {
+      type: string;
+      paymentMethod: string | null;
+      cardId: string | null;
+    }) => item.type === "income" && item.paymentMethod === "credit_card" && item.cardId !== null;
     const period = query.period ?? getCurrentPeriodInBrazil();
     const periodEnd = query.dateEnd ? toDate(query.dateEnd) : getPeriodEndDate(period);
     const periodStart = query.dateStart ? toDate(query.dateStart) : getPeriodStart(period);
     const persistedFilters = {
-      type: query.type,
+      type: netsCardCredits ? undefined : query.type,
       condition: query.condition,
       paymentMethod: query.paymentMethod,
       personIds: query.personIds,
@@ -2177,7 +2190,10 @@ export function createTransactionsService(
 
     const filtered = output
       .filter((item) => {
-        if (!matchesTransactionFilters(item, query)) return false;
+        if (netsCardCredits) {
+          if (item.type !== "expense" && !isCardCredit(item)) return false;
+          if (!matchesTransactionFilters(item, { ...query, type: undefined })) return false;
+        } else if (!matchesTransactionFilters(item, query)) return false;
         if (
           query.payables &&
           !query.dateStart &&
@@ -2221,8 +2237,19 @@ export function createTransactionsService(
       query.collapseCardPurchases === true && !accountStatement && !hasListingFilter(query);
     const isCollapsedCardPurchase = (item: TransactionOutput) =>
       collapseCardPurchases && item.paymentMethod === "credit_card" && item.cardId !== null;
-    const listed = filtered.filter((item) => !isCollapsedCardPurchase(item));
-    const cardPurchases = filtered.filter(isCollapsedCardPurchase);
+    // Fork: the consolidated listing already counts what an invoice or recorded debt payment
+    // settles, so the payment itself would count it twice. Card credits (refunds, discounts) only
+    // lower an invoice and bring no money in, so the income tab leaves them out. Both stay on the
+    // account statement and in any filtered listing.
+    const shown = collapseCardPurchases
+      ? filtered.filter(
+          (item) =>
+            !settlesCountedSpending(item.origin) &&
+            !(query.type === "income" && isCollapsedCardPurchase(item)),
+        )
+      : filtered;
+    const listed = shown.filter((item) => !isCollapsedCardPurchase(item));
+    const cardPurchases = shown.filter(isCollapsedCardPurchase);
     const cardDetails = new Map(
       cardPurchases.map((item) => [item.cardId, { name: item.cardName, logo: item.cardLogo }]),
     );
@@ -2324,7 +2351,7 @@ export function createTransactionsService(
         ];
       }),
       totals: summarizeListingTotals(
-        filtered.map((item) => ({
+        shown.map((item) => ({
           amount: item.allocation?.amount ?? item.amount,
           isSettled: item.isSettled,
           invoicePaid:
@@ -2345,7 +2372,7 @@ export function createTransactionsService(
         ),
       ),
       dailySummaries: summarizeTransactionsByDay(
-        filtered.map((item) => ({
+        shown.map((item) => ({
           date: getListingDate(item, accountStatement),
           amount: item.allocation?.amount ?? item.amount,
           origin: item.origin,

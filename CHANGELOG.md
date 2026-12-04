@@ -158,6 +158,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Alterado
 
+- Lançamentos: o pagamento de uma fatura de cartão (ou de dívida já registrada como despesa) não
+  aparece mais na lista consolidada, onde contava o mesmo gasto duas vezes; a fatura mostra "Paga".
+  Ele continua no extrato da conta e com filtro ativo.
+- Lançamentos, aba Receitas: créditos no cartão (estornos e descontos) não aparecem mais como uma
+  "fatura" nem somam nas receitas, porque só abatem a fatura do cartão. Na aba Despesas, a linha de
+  cada cartão e o total já mostram a fatura com esses créditos abatidos.
 - Despesas parceladas: a compra informa quantas parcelas foram antecipadas, e os detalhes mostram de
   que mês cada uma veio. "Próxima" soma as parcelas cobradas juntas e "Termina em" usa o mês real da
   última parcela.

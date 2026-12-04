@@ -2558,6 +2558,132 @@ test("divided transactions become allocation rows linked to the same editable re
     }),
   );
   assert.equal(typeTab.cardInvoices.length, 1);
+
+  // Paying the invoice adds an account expense; the consolidated listing shows the invoice once.
+  listedTransactions = [
+    transactionFixture({
+      paymentMethod: "credit_card",
+      isSettled: null,
+      cardId: "70000000-0000-4000-8000-000000000007",
+    }),
+    transactionFixture({
+      id: "80000000-0000-4000-8000-000000000008",
+      origin: "invoicePayment",
+      paymentMethod: "bank_transfer",
+      name: "Pagamento fatura Cartão",
+      isSettled: true,
+    }),
+  ];
+  const paidInvoice = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({ period: "2026-09", collapseCardPurchases: "true" }),
+  );
+  assert.deepEqual(paidInvoice.items, []);
+  assert.equal(paidInvoice.cardInvoices.length, 1);
+  assert.equal(paidInvoice.totals.total, -100, "the invoice counts once");
+  assert.equal(
+    paidInvoice.dailySummaries.reduce((sum, day) => sum + day.outflow, 0),
+    100,
+  );
+  // A card credit only lowers its invoice: the income tab shows no invoice for it and adds nothing.
+  listedTransactions = [
+    transactionFixture({
+      id: "a0000000-0000-4000-8000-00000000000a",
+      type: "income",
+      amount: "25.00",
+      paymentMethod: "credit_card",
+      isSettled: null,
+      cardId: "70000000-0000-4000-8000-000000000007",
+    }),
+    transactionFixture({
+      id: "80000000-0000-4000-8000-000000000008",
+      type: "income",
+      amount: "300.00",
+      paymentMethod: "pix",
+      isSettled: true,
+    }),
+  ];
+  const incomeTab = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({
+      period: "2026-09",
+      collapseCardPurchases: "true",
+      type: "income",
+    }),
+  );
+  assert.deepEqual(incomeTab.cardInvoices, []);
+  assert.deepEqual(
+    incomeTab.items.map((item) => item.paymentMethod),
+    ["pix"],
+  );
+  assert.equal(incomeTab.totals.total, 300);
+  // The expense tab nets the credit into its invoice, so the row and the totals show what it charges.
+  listedTransactions = [
+    ...listedTransactions,
+    transactionFixture({
+      id: "90000000-0000-4000-8000-000000000009",
+      paymentMethod: "credit_card",
+      isSettled: null,
+      cardId: "70000000-0000-4000-8000-000000000007",
+    }),
+  ];
+  const expenseTab = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({
+      period: "2026-09",
+      collapseCardPurchases: "true",
+      type: "expense",
+    }),
+  );
+  assert.deepEqual(
+    expenseTab.cardInvoices.map((invoice) => [invoice.amount, invoice.transactionCount]),
+    [[-75, 2]],
+  );
+  assert.deepEqual(expenseTab.items, [], "the account income stays off the expense tab");
+  assert.equal(expenseTab.totals.total, -75);
+  // With a filter the expense tab lists expenses only, as before.
+  const filteredExpenses = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({
+      period: "2026-09",
+      collapseCardPurchases: "true",
+      type: "expense",
+      condition: "single",
+    }),
+  );
+  assert.ok(filteredExpenses.items.every((item) => item.type === "expense"));
+  assert.equal(filteredExpenses.totals.total, -100);
+  // On the card page (no consolidation) the credit is listed with its invoice.
+  const cardPage = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({ period: "2026-09", type: "income" }),
+  );
+  assert.ok(cardPage.items.some((item) => item.paymentMethod === "credit_card"));
+  listedTransactions = [
+    transactionFixture({
+      paymentMethod: "credit_card",
+      isSettled: null,
+      cardId: "70000000-0000-4000-8000-000000000007",
+    }),
+    transactionFixture({
+      id: "80000000-0000-4000-8000-000000000008",
+      origin: "invoicePayment",
+      paymentMethod: "bank_transfer",
+      name: "Pagamento fatura Cartão",
+      isSettled: true,
+    }),
+  ];
+  // Filtered, or without consolidation (account statement, card page), the payment is listed.
+  for (const query of [
+    { period: "2026-09", collapseCardPurchases: "true", condition: "single" },
+    { period: "2026-09" },
+  ]) {
+    const listing = await service.listTransactions(
+      userId,
+      ListTransactionsQuerySchema.parse(query),
+    );
+    assert.ok(listing.items.some((item) => item.origin === "invoicePayment"));
+  }
 });
 
 test("installment series reallocates divided shares proportionally for each target amount", async () => {
