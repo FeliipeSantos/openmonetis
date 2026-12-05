@@ -3,6 +3,7 @@ import { isPayable } from "@openmonetis/domain/bills";
 import {
   type CardClosingOffsetMode,
   type CardClosingRuleType,
+  getInstallmentCycleDate,
   resolveCardClosingRule,
 } from "@openmonetis/domain/cards";
 import {
@@ -197,8 +198,9 @@ export type TransactionsServiceDependencies = Pick<
       paidAmount?: number;
       remainingAmount?: number;
       status?: "open" | "closed" | "overdue" | "paid";
-      /** First day of the invoice's cycle. */
+      /** First and last days of the invoice's cycle. */
       cycleStartDate?: string;
+      cycleEndDate?: string;
     }>
   >;
   transitionRecurringRuleForUser: typeof import("../repositories/recurring-transactions.repository").transitionRecurringRuleForUser;
@@ -2192,25 +2194,36 @@ export function createTransactionsService(
       })),
     );
 
-    // Fork: on a card's invoice an installment is already committed when the invoice opens, so
-    // it is listed on the cycle's first day instead of as a future purchase.
+    // Fork: every installment keeps the purchase date, so on a card's invoice it is listed on the
+    // purchase's day within that invoice's cycle instead of always coming first.
     const isCardInstallment = (item: TransactionOutput) =>
       item.condition === "installment" && item.paymentMethod === "credit_card" && !!item.cardId;
-    const cycleStarts = new Map<string, string>();
+    const cycles = new Map<string, { cycleStartDate: string; cycleEndDate: string }>();
     if (query.cardIds.length && !accountStatement && dependencies.listCardInvoiceDueDates) {
       const periods = [...new Set(output.filter(isCardInstallment).map((item) => item.period))];
       for (const entry of periods.length
         ? await dependencies.listCardInvoiceDueDates(userId, periods)
         : [])
-        if (entry.cycleStartDate)
-          cycleStarts.set(`${entry.cardId}:${entry.period}`, entry.cycleStartDate);
+        if (entry.cycleStartDate && entry.cycleEndDate)
+          cycles.set(`${entry.cardId}:${entry.period}`, {
+            cycleStartDate: entry.cycleStartDate,
+            cycleEndDate: entry.cycleEndDate,
+          });
     }
-    const listedOutput = cycleStarts.size
+    const listedOutput = cycles.size
       ? output.map((item) => {
-          const start = isCardInstallment(item)
-            ? cycleStarts.get(`${item.cardId}:${item.period}`)
+          const cycle = isCardInstallment(item)
+            ? cycles.get(`${item.cardId}:${item.period}`)
             : undefined;
-          return start ? { ...item, invoiceListingDate: start } : item;
+          return cycle
+            ? {
+                ...item,
+                invoiceListingDate: getInstallmentCycleDate({
+                  purchaseDate: item.purchaseDate,
+                  ...cycle,
+                }),
+              }
+            : item;
         })
       : output;
 

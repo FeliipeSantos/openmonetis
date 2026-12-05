@@ -115,6 +115,29 @@ export function calculateCardCycleSpending(input: {
 export type CardCycleSpending = ReturnType<typeof calculateCardCycleSpending>;
 
 /**
+ * The day an installment is charged within an invoice's cycle: the purchase's day of the month,
+ * moved into the cycle (the month's last day when it is shorter). Every installment keeps the
+ * purchase date, so this is what spreads them over the invoices in the order they were bought.
+ */
+export function getInstallmentCycleDate(input: {
+  purchaseDate: string;
+  cycleStartDate: string;
+  cycleEndDate: string;
+}) {
+  const day = Number(input.purchaseDate.slice(8, 10));
+  for (const month of [input.cycleStartDate, input.cycleEndDate]) {
+    const year = Number(month.slice(0, 4));
+    const monthIndex = Number(month.slice(5, 7)) - 1;
+    const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+    const candidate = toDateString(
+      new Date(Date.UTC(year, monthIndex, Math.min(day, lastDay), 12)),
+    );
+    if (candidate >= input.cycleStartDate && candidate <= input.cycleEndDate) return candidate;
+  }
+  return input.cycleStartDate;
+}
+
+/**
  * Compares the current cycle with the previous one at the same position of the cycle (day N
  * against day N), since cycles differ in length. Running totals include the invoice's opening
  * amount, so both sides reflect what each invoice had accumulated. A closed cycle compares its

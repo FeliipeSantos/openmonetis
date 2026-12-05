@@ -443,11 +443,11 @@ test("a transfer blocked by the balance points to the account option that allows
   );
 });
 
-test("an installment on a card invoice is listed on the cycle's first day", () => {
-  const item = { purchaseDate: "2026-12-21", postingDate: null, invoiceListingDate: "2026-12-01" };
-  assert.equal(getTransactionListingDate(item, false), "2026-12-01");
+test("an installment on a card invoice is listed on its day within the cycle", () => {
+  const item = { purchaseDate: "2026-12-10", postingDate: null, invoiceListingDate: "2027-01-10" };
+  assert.equal(getTransactionListingDate(item, false), "2027-01-10");
   assert.equal(
     getTransactionListingDate({ ...item, invoiceListingDate: null }, false),
-    "2026-12-21",
+    "2026-12-10",
   );
 });

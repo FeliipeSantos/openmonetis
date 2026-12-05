@@ -7,6 +7,7 @@ import {
   calculateCardInvoiceSummary,
   compareCardCycleSpending,
   compareCardCycleSpendingByPerson,
+  getInstallmentCycleDate,
   getInvoiceDates,
 } from "./cards";
 import { deriveTransactionPeriod } from "./transactions";
@@ -198,6 +199,29 @@ test("installments count from the cycle's first day, even when they post later i
   assert.equal(result.daily[0]?.cumulativeAmount, 384.84);
   assert.deepEqual(result.peakDay, { date: "2026-12-05", amount: 100 });
   assert.equal(result.totalAmount, 484.84);
+});
+
+test("an installment is listed on the purchase's day within each invoice's cycle", () => {
+  const cycle = (cycleStartDate: string, cycleEndDate: string) =>
+    getInstallmentCycleDate({ purchaseDate: "2026-12-10", cycleStartDate, cycleEndDate });
+  assert.equal(cycle("2026-11-26", "2026-12-25"), "2026-12-10");
+  assert.equal(cycle("2026-12-26", "2027-01-25"), "2027-01-10");
+  assert.equal(
+    getInstallmentCycleDate({
+      purchaseDate: "2026-12-28",
+      cycleStartDate: "2026-12-26",
+      cycleEndDate: "2027-01-25",
+    }),
+    "2026-12-28",
+  );
+  assert.equal(
+    getInstallmentCycleDate({
+      purchaseDate: "2027-01-31",
+      cycleStartDate: "2027-02-01",
+      cycleEndDate: "2027-02-28",
+    }),
+    "2027-02-28",
+  );
 });
 
 test("cycle comparison matches the same day of the cycle, including the opening amount", () => {

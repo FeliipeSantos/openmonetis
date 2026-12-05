@@ -2323,6 +2323,7 @@ test("divided transactions become allocation rows linked to the same editable re
           period,
           dueDate: "2026-09-10",
           cycleStartDate: "2026-08-26",
+          cycleEndDate: "2026-09-25",
         })),
       listTransactionIdsWithAttachmentsForUser: async () => [{ transactionId }],
       listTransactionsByPurchaseDateRange: async () => listedTransactions,
@@ -2674,15 +2675,15 @@ test("divided transactions become allocation rows linked to the same editable re
       isSettled: true,
     }),
   ];
-  // On the card's invoice an installment is listed on the cycle's first day, never as a future day.
+  // On the card's invoice an installment bought in July is listed on its day within the cycle.
   listedTransactions = [
     transactionFixture({
       id: "b0000000-0000-4000-8000-00000000000b",
       name: "Iphone",
       condition: "installment",
       installmentCount: 8,
-      currentInstallment: 1,
-      purchaseDate: new Date("2026-09-21T00:00:00.000Z"),
+      currentInstallment: 3,
+      purchaseDate: new Date("2026-07-10T00:00:00.000Z"),
       paymentMethod: "credit_card",
       isSettled: null,
       cardId: "70000000-0000-4000-8000-000000000007",
@@ -2706,15 +2707,15 @@ test("divided transactions become allocation rows linked to the same editable re
   assert.deepEqual(
     cardInvoice.items.map((item) => [item.name, item.purchaseDate, item.invoiceListingDate]),
     [
+      ["Iphone", "2026-07-10", "2026-09-10"],
       ["Mercado", "2026-09-02", undefined],
-      ["Iphone", "2026-09-21", "2026-08-26"],
     ],
   );
   assert.deepEqual(
     cardInvoice.dailySummaries.map((day) => [day.date, day.runningBalance]),
     [
-      ["2026-08-26", -100],
-      ["2026-09-02", -200],
+      ["2026-09-02", -100],
+      ["2026-09-10", -200],
     ],
   );
   listedTransactions = [

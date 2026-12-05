@@ -987,7 +987,7 @@ export const TransactionOutputSchema = z
     postingDate: dateSchema.nullable(),
     invoiceListingDate: dateSchema.nullable().optional().openapi({
       description:
-        "On a card's invoice, the day an installment is listed under: the invoice cycle's first day.",
+        "On a card's invoice, the day an installment is listed under: the purchase's day within the invoice's cycle.",
     }),
     period: periodSchema.openapi({ example: "2026-07" }),
     personId: z.string().uuid().openapi({ example: "3f6d2b84-6ed0-4a50-b257-8adf0b6178de" }),
