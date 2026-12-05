@@ -239,8 +239,6 @@ const transactionsService = createTransactionsService(
               paidAmount: card.invoiceSummary.paidAmount,
               remainingAmount: card.invoiceSummary.remainingAmount,
               status: card.invoiceSummary.status,
-              cycleStartDate: card.cycleSpending.startDate,
-              cycleEndDate: card.cycleSpending.endDate,
             })),
           ),
         )

@@ -152,7 +152,7 @@ function StatementDay({
                     ) : null}
                   </span>
                   <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground text-xs">
-                    <span>{formatCompactDate(item.purchaseDate)}</span>
+                    <span>{formatCompactDate(getTransactionListingDate(item, false))}</span>
                     {item.purchaseTime ? (
                       <span className="tabular-nums">{item.purchaseTime}</span>
                     ) : null}

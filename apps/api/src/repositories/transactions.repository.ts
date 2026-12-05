@@ -2315,6 +2315,19 @@ export async function deleteTransactionsForUser(ids: string[], userId: string) {
   });
 }
 
+/** Fork: the first installment's date of each series, the day the purchase was launched. */
+export async function listInstallmentSeriesStartDatesForUser(seriesIds: string[], userId: string) {
+  if (!seriesIds.length) return [];
+  return db
+    .select({
+      seriesId: transactions.seriesId,
+      startDate: sql<string>`min(${transactions.purchaseDate})::text`,
+    })
+    .from(transactions)
+    .where(and(eq(transactions.userId, userId), inArray(transactions.seriesId, seriesIds)))
+    .groupBy(transactions.seriesId);
+}
+
 export function listTransactionSeriesForUser(seriesId: string, userId: string) {
   return db
     .select({

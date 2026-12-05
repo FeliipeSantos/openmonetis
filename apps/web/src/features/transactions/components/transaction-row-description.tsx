@@ -4,7 +4,7 @@ import { TableCell } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EstablishmentLogo } from "@/features/establishments/components/establishment-logo";
 import { TransactionTags } from "@/features/tags/components/transaction-tags";
-import { formatCompactDate } from "../transactions.presentation";
+import { formatCompactDate, getTransactionListingDate } from "../transactions.presentation";
 import { TransactionCategory } from "./transaction-category";
 import { TransactionDueDate } from "./transaction-due-date";
 import { TransactionPeople } from "./transaction-people";
@@ -143,11 +143,7 @@ export function TransactionRowDescription({
           </span>
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 whitespace-nowrap text-muted-foreground text-xs">
             {showPurchaseDate
-              ? formatCompactDate(
-                  accountStatement
-                    ? (transaction.postingDate ?? transaction.purchaseDate)
-                    : transaction.purchaseDate,
-                )
+              ? formatCompactDate(getTransactionListingDate(transaction, accountStatement === true))
               : null}
             {showPurchaseDate && !accountStatement && transaction.purchaseTime ? (
               <span className="tabular-nums">{transaction.purchaseTime}</span>
