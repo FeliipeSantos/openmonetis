@@ -985,6 +985,10 @@ export const TransactionOutputSchema = z
     purchaseDate: dateSchema.openapi({ example: "2026-07-07" }),
     purchaseTime: transactionTimeSchema.nullable().optional().openapi({ example: "14:30" }),
     postingDate: dateSchema.nullable(),
+    invoiceListingDate: dateSchema.nullable().optional().openapi({
+      description:
+        "On a card's invoice, the day an installment is listed under: the invoice cycle's first day.",
+    }),
     period: periodSchema.openapi({ example: "2026-07" }),
     personId: z.string().uuid().openapi({ example: "3f6d2b84-6ed0-4a50-b257-8adf0b6178de" }),
     personName: z.string().openapi({ example: "Maria" }),

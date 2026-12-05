@@ -34,6 +34,7 @@ import { TransactionTags } from "@/features/tags/components/transaction-tags";
 import { cn } from "@/lib/utils";
 import {
   formatCompactDate,
+  getTransactionListingDate,
   getTransactionSettlementShortLabel,
   shouldShowPositiveSign,
 } from "../transactions.presentation";
@@ -94,9 +95,7 @@ export function TransactionsMobileList(props: TransactionsMobileListProps) {
     }
   };
   for (const transaction of props.transactions) {
-    const date = props.accountStatement
-      ? (transaction.postingDate ?? transaction.purchaseDate)
-      : transaction.purchaseDate;
+    const date = getTransactionListingDate(transaction, props.accountStatement === true);
     addCardInvoices(transaction.id, date);
     addEntry(date, { kind: "transaction", transaction });
   }

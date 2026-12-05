@@ -69,6 +69,7 @@ type CardMovementRecord = {
   period: string;
   amount: string;
   purchaseDate: string;
+  condition?: "single" | "installment" | "recurring";
   /** Present when the purchase is split between people; the totals still use `amount`. */
   shares?: CardMovementShareRecord[] | null;
 };
@@ -252,6 +253,7 @@ export function createCardsService(
           .map((movement) => ({
             personId: movement.personId,
             purchaseDate: movement.purchaseDate,
+            installment: movement.condition === "installment",
             amount: Number(movement.amount),
             shares: movement.shares?.map((share) => ({
               personId: share.personId,

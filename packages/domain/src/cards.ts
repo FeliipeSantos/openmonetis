@@ -56,7 +56,8 @@ export function calculateCardInvoiceHistory(movements: CardInvoiceMovement[], pe
 export function calculateCardCycleSpending(input: {
   previousClosingDate: string;
   closingDate: string;
-  movements: { purchaseDate: string; amount: number }[];
+  /** `installment`: already committed to the invoice, so never a purchase of the cycle's days. */
+  movements: { purchaseDate: string; amount: number; installment?: boolean }[];
 }) {
   const start = new Date(`${input.previousClosingDate}T12:00:00Z`);
   start.setUTCDate(start.getUTCDate() + 1);
@@ -64,7 +65,11 @@ export function calculateCardCycleSpending(input: {
   const centsByDate = new Map<string, number>();
   let openingCents = 0;
   for (const movement of input.movements) {
-    if (movement.purchaseDate < startDate || movement.purchaseDate > input.closingDate) {
+    if (
+      movement.installment ||
+      movement.purchaseDate < startDate ||
+      movement.purchaseDate > input.closingDate
+    ) {
       openingCents -= toCents(movement.amount);
       continue;
     }
@@ -197,12 +202,14 @@ function toPersonMovements(movements: CardCyclePersonMovement[]) {
       ? movement.shares.map((share) => ({
           personId: share.personId,
           purchaseDate: movement.purchaseDate,
+          installment: movement.installment,
           amount: share.amount,
         }))
       : [
           {
             personId: movement.personId,
             purchaseDate: movement.purchaseDate,
+            installment: movement.installment,
             amount: movement.amount,
           },
         ],

@@ -197,6 +197,8 @@ export type TransactionsServiceDependencies = Pick<
       paidAmount?: number;
       remainingAmount?: number;
       status?: "open" | "closed" | "overdue" | "paid";
+      /** First day of the invoice's cycle. */
+      cycleStartDate?: string;
     }>
   >;
   transitionRecurringRuleForUser: typeof import("../repositories/recurring-transactions.repository").transitionRecurringRuleForUser;
@@ -530,12 +532,14 @@ export function createTransactionsService(
 
   /** Day a listed item belongs to: the posting date on account statements, else the purchase date. */
   function getListingDate(item: TransactionOutput, accountStatement: boolean) {
-    return accountStatement && item.postingDate ? item.postingDate : item.purchaseDate;
+    if (accountStatement && item.postingDate) return item.postingDate;
+    return item.invoiceListingDate ?? item.purchaseDate;
   }
 
   /** Date used to order a listing; the purchase time breaks ties within the same day. */
   function getListingMoment(item: TransactionOutput, accountStatement: boolean) {
     if (accountStatement && item.postingDate) return item.postingDate;
+    if (item.invoiceListingDate) return item.invoiceListingDate;
     return `${item.purchaseDate} ${item.purchaseTime ?? ""}`;
   }
 
@@ -2188,7 +2192,29 @@ export function createTransactionsService(
       })),
     );
 
-    const filtered = output
+    // Fork: on a card's invoice an installment is already committed when the invoice opens, so
+    // it is listed on the cycle's first day instead of as a future purchase.
+    const isCardInstallment = (item: TransactionOutput) =>
+      item.condition === "installment" && item.paymentMethod === "credit_card" && !!item.cardId;
+    const cycleStarts = new Map<string, string>();
+    if (query.cardIds.length && !accountStatement && dependencies.listCardInvoiceDueDates) {
+      const periods = [...new Set(output.filter(isCardInstallment).map((item) => item.period))];
+      for (const entry of periods.length
+        ? await dependencies.listCardInvoiceDueDates(userId, periods)
+        : [])
+        if (entry.cycleStartDate)
+          cycleStarts.set(`${entry.cardId}:${entry.period}`, entry.cycleStartDate);
+    }
+    const listedOutput = cycleStarts.size
+      ? output.map((item) => {
+          const start = isCardInstallment(item)
+            ? cycleStarts.get(`${item.cardId}:${item.period}`)
+            : undefined;
+          return start ? { ...item, invoiceListingDate: start } : item;
+        })
+      : output;
+
+    const filtered = listedOutput
       .filter((item) => {
         if (netsCardCredits) {
           if (item.type !== "expense" && !isCardCredit(item)) return false;

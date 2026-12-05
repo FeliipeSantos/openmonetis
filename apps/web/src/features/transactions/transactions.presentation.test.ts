@@ -17,6 +17,7 @@ import {
   formatTransactionSettlementSummary,
   getTransactionDateLabel,
   getTransactionDaySummaryLines,
+  getTransactionListingDate,
   getTransactionMutationErrorMessage,
   getTransactionOccurrenceDateLabel,
   getTransactionSettlementAction,
@@ -439,5 +440,14 @@ test("a transfer blocked by the balance points to the account option that allows
   assert.match(
     getTransactionMutationErrorMessage({ code: "INSUFFICIENT_TRANSFER_BALANCE" }),
     /Permitir saldo negativo/,
+  );
+});
+
+test("an installment on a card invoice is listed on the cycle's first day", () => {
+  const item = { purchaseDate: "2026-12-21", postingDate: null, invoiceListingDate: "2026-12-01" };
+  assert.equal(getTransactionListingDate(item, false), "2026-12-01");
+  assert.equal(
+    getTransactionListingDate({ ...item, invoiceListingDate: null }, false),
+    "2026-12-21",
   );
 });

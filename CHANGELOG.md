@@ -158,6 +158,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Alterado
 
+- Fatura do cartão: parcelas contam desde o início do ciclo. No gráfico entram em "Parcelas e outras
+  datas", sem aparecer como gasto futuro, e na lista da fatura (e no modal e no PDF) ficam no
+  primeiro dia do ciclo, mantendo a data da parcela na linha.
 - Lançamentos: o pagamento de uma fatura de cartão (ou de dívida já registrada como despesa) não
   aparece mais na lista consolidada, onde contava o mesmo gasto duas vezes; a fatura mostra "Paga".
   Ele continua no extrato da conta e com filtro ativo.

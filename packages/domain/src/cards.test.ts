@@ -181,6 +181,25 @@ test("older installments remain in the opening amount without inventing a purcha
   assert.ok(result.daily.every((day) => day.amount === 0 && day.cumulativeAmount === 40));
 });
 
+test("installments count from the cycle's first day, even when they post later in it", () => {
+  const result = calculateCardCycleSpending({
+    previousClosingDate: "2026-11-30",
+    closingDate: "2026-12-31",
+    movements: [
+      { purchaseDate: "2026-12-21", amount: -384.84, installment: true },
+      { purchaseDate: "2026-12-05", amount: -100 },
+    ],
+  });
+  assert.equal(result.openingAmount, 384.84);
+  assert.deepEqual(
+    result.daily.filter((day) => day.amount !== 0).map((day) => [day.date, day.amount]),
+    [["2026-12-05", 100]],
+  );
+  assert.equal(result.daily[0]?.cumulativeAmount, 384.84);
+  assert.deepEqual(result.peakDay, { date: "2026-12-05", amount: 100 });
+  assert.equal(result.totalAmount, 484.84);
+});
+
 test("cycle comparison matches the same day of the cycle, including the opening amount", () => {
   const previous = calculateCardCycleSpending({
     previousClosingDate: "2026-07-31",

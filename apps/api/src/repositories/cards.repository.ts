@@ -178,6 +178,7 @@ export const cardsRepository = {
         period: transactions.period,
         amount: effectiveTransactionAmountSql.as("amount"),
         purchaseDate: transactions.purchaseDate,
+        condition: transactions.condition,
         shares: sql<
           MovementShare[] | null
         >`(select json_agg(json_build_object('personId', s.person_id, 'amount', coalesce(s.settled_amount, s.amount)::text)) from transaction_splits s where s.transaction_id = transactions.id and s.user_id = transactions.user_id)`.as(

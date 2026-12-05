@@ -106,7 +106,7 @@ function groupAllocations(items: readonly TransactionOutput[]) {
   }
   return [...groups.entries()].map(([id, { item, cents }]) => ({
     id,
-    date: item.purchaseDate,
+    date: item.invoiceListingDate ?? item.purchaseDate,
     time: item.purchaseTime ?? null,
     name: item.name,
     condition: item.isRecurring ? ("recurring" as const) : item.condition,

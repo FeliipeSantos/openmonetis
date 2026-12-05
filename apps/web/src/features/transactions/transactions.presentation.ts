@@ -767,12 +767,12 @@ export function isTransactionListGroupedByDay(sort: TransactionsSearch["sort"]) 
 }
 
 export function getTransactionListingDate(
-  transaction: Pick<TransactionOutput, "postingDate" | "purchaseDate">,
+  transaction: Pick<TransactionOutput, "postingDate" | "purchaseDate" | "invoiceListingDate">,
   accountStatement: boolean,
 ) {
   return accountStatement
     ? (transaction.postingDate ?? transaction.purchaseDate)
-    : transaction.purchaseDate;
+    : (transaction.invoiceListingDate ?? transaction.purchaseDate);
 }
 
 /** Splits an ordered list into consecutive day groups, keeping the incoming order. */

@@ -38,6 +38,7 @@ import {
   formatCompactDate,
   formatTransactionDayLabel,
   getTransactionDaySummaryLines,
+  getTransactionListingDate,
   groupTransactionsByDay,
   type TransactionDaySummaryLine,
 } from "../transactions.presentation";
@@ -223,7 +224,7 @@ function StatementBody({
     }),
   );
   const items = query.data?.items ?? [];
-  const days = groupTransactionsByDay(items, (item) => item.purchaseDate);
+  const days = groupTransactionsByDay(items, (item) => getTransactionListingDate(item, false));
   const hasMore = (query.data?.total ?? 0) > items.length;
   function getDaySummaryLines(date: string) {
     const summary = query.data?.dailySummaries.find((item) => item.date === date);

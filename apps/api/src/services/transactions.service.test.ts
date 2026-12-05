@@ -2322,6 +2322,7 @@ test("divided transactions become allocation rows linked to the same editable re
           cardId: "70000000-0000-4000-8000-000000000007",
           period,
           dueDate: "2026-09-10",
+          cycleStartDate: "2026-08-26",
         })),
       listTransactionIdsWithAttachmentsForUser: async () => [{ transactionId }],
       listTransactionsByPurchaseDateRange: async () => listedTransactions,
@@ -2659,6 +2660,63 @@ test("divided transactions become allocation rows linked to the same editable re
     ListTransactionsQuerySchema.parse({ period: "2026-09", type: "income" }),
   );
   assert.ok(cardPage.items.some((item) => item.paymentMethod === "credit_card"));
+  listedTransactions = [
+    transactionFixture({
+      paymentMethod: "credit_card",
+      isSettled: null,
+      cardId: "70000000-0000-4000-8000-000000000007",
+    }),
+    transactionFixture({
+      id: "80000000-0000-4000-8000-000000000008",
+      origin: "invoicePayment",
+      paymentMethod: "bank_transfer",
+      name: "Pagamento fatura Cartão",
+      isSettled: true,
+    }),
+  ];
+  // On the card's invoice an installment is listed on the cycle's first day, never as a future day.
+  listedTransactions = [
+    transactionFixture({
+      id: "b0000000-0000-4000-8000-00000000000b",
+      name: "Iphone",
+      condition: "installment",
+      installmentCount: 8,
+      currentInstallment: 1,
+      purchaseDate: new Date("2026-09-21T00:00:00.000Z"),
+      paymentMethod: "credit_card",
+      isSettled: null,
+      cardId: "70000000-0000-4000-8000-000000000007",
+    }),
+    transactionFixture({
+      id: "c0000000-0000-4000-8000-00000000000c",
+      name: "Mercado",
+      purchaseDate: new Date("2026-09-02T00:00:00.000Z"),
+      paymentMethod: "credit_card",
+      isSettled: null,
+      cardId: "70000000-0000-4000-8000-000000000007",
+    }),
+  ];
+  const cardInvoice = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({
+      period: "2026-09",
+      cardIds: "70000000-0000-4000-8000-000000000007",
+    }),
+  );
+  assert.deepEqual(
+    cardInvoice.items.map((item) => [item.name, item.purchaseDate, item.invoiceListingDate]),
+    [
+      ["Mercado", "2026-09-02", undefined],
+      ["Iphone", "2026-09-21", "2026-08-26"],
+    ],
+  );
+  assert.deepEqual(
+    cardInvoice.dailySummaries.map((day) => [day.date, day.runningBalance]),
+    [
+      ["2026-08-26", -100],
+      ["2026-09-02", -200],
+    ],
+  );
   listedTransactions = [
     transactionFixture({
       paymentMethod: "credit_card",
