@@ -111,6 +111,7 @@ export function TransactionsScreen({
   const conditionFilter = urlSearch.condition;
   const paymentMethodFilter = urlSearch.paymentMethod;
   const settlementFilter = urlSearch.settlement;
+  const budgetBucketFilter = urlSearch.budgetBucket;
   const peopleSlugMap = buildFilterSlugMap(people);
   const categoriesSlugMap = buildFilterSlugMap(
     categories.map((category) => ({ ...category, name: getCategoryLabel(category) })),
@@ -146,6 +147,7 @@ export function TransactionsScreen({
     Boolean(conditionFilter),
     !hiddenFilterSet.has("paymentMethod") && Boolean(paymentMethodFilter),
     !hiddenFilterSet.has("settlement") && Boolean(settlementFilter),
+    !hiddenFilterSet.has("budgetBucket") && Boolean(budgetBucketFilter),
     !hiddenFilterSet.has("person") && personSlugs.length > 0,
     !hiddenFilterSet.has("category") && categorySlugs.length > 0,
     !hiddenFilterSet.has("accountCard") && accountSlugs.length > 0,
@@ -218,6 +220,13 @@ export function TransactionsScreen({
     });
   }
 
+  function setBudgetBucketFilter(value: string) {
+    onSearchChange({
+      budgetBucket: value === "all" ? undefined : (value as TransactionsSearch["budgetBucket"]),
+      page: undefined,
+    });
+  }
+
   function setMultipleFilter(
     key: "people" | "categories" | "accounts" | "cards",
     values: string[],
@@ -237,6 +246,7 @@ export function TransactionsScreen({
       condition: undefined,
       paymentMethod: undefined,
       settlement: undefined,
+      budgetBucket: undefined,
       people: undefined,
       categories: undefined,
       tags: undefined,
@@ -406,6 +416,7 @@ export function TransactionsScreen({
             conditionFilter={conditionFilter}
             paymentMethodFilter={paymentMethodFilter}
             settlementFilter={settlementFilter}
+            budgetBucketFilter={budgetBucketFilter}
             peopleSlugMap={peopleSlugMap}
             categoriesSlugMap={categoriesSlugMap}
             accountsSlugMap={accountsSlugMap}
@@ -420,6 +431,7 @@ export function TransactionsScreen({
             setConditionFilter={setConditionFilter}
             setPaymentMethodFilter={setPaymentMethodFilter}
             setSettlementFilter={setSettlementFilter}
+            setBudgetBucketFilter={setBudgetBucketFilter}
             clearFilters={clearFilters}
             setMultipleFilter={setMultipleFilter}
           />
@@ -437,6 +449,7 @@ export function TransactionsScreen({
         conditionFilter={conditionFilter}
         paymentMethodFilter={paymentMethodFilter}
         settlementFilter={settlementFilter}
+        budgetBucketFilter={budgetBucketFilter}
         peopleSlugMap={peopleSlugMap}
         categoriesSlugMap={categoriesSlugMap}
         accountsSlugMap={accountsSlugMap}
@@ -452,6 +465,7 @@ export function TransactionsScreen({
         setConditionFilter={setConditionFilter}
         setPaymentMethodFilter={setPaymentMethodFilter}
         setSettlementFilter={setSettlementFilter}
+        setBudgetBucketFilter={setBudgetBucketFilter}
         clearFilters={clearFilters}
         setMultipleFilter={setMultipleFilter}
       />

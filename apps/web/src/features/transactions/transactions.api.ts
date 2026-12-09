@@ -67,6 +67,7 @@ function transactionsSearchParams(search: TransactionsApiSearch) {
     condition: search.condition,
     paymentMethod: search.paymentMethod,
     settlement: search.settlement,
+    budgetBucket: search.budgetBucket,
     view: search.view,
     collapseCardPurchases: search.collapseCardPurchases || undefined,
     sort: search.sort,

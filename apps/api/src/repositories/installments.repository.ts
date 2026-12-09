@@ -84,6 +84,7 @@ export const installmentsRepository = {
         ),
         purchaseDate: transactions.purchaseDate,
         period: transactions.period,
+        originalPeriod: installmentAnticipationItems.originalPeriod,
         dueDate: transactions.dueDate,
         currentInstallment: transactions.currentInstallment,
         paymentMethod: transactions.paymentMethod,
@@ -108,7 +109,6 @@ export const installmentsRepository = {
         cardAccountId: cardAccounts.id,
         cardAccountName: cardAccounts.name,
         cardAccountLogo: cardAccounts.logo,
-        anticipatedFromPeriod: installmentAnticipationItems.originalPeriod,
       })
       .from(transactions)
       .innerJoin(
@@ -140,12 +140,11 @@ export const installmentsRepository = {
           eq(invoices.period, transactions.period),
         ),
       )
-      // One row at most: an installment belongs to a single anticipation.
       .leftJoin(
         installmentAnticipationItems,
         and(
-          eq(installmentAnticipationItems.transactionId, transactions.id),
           eq(installmentAnticipationItems.userId, userId),
+          eq(installmentAnticipationItems.transactionId, transactions.id),
         ),
       )
       .where(
@@ -198,6 +197,7 @@ export const installmentsRepository = {
           amount: adminScope ? (row.adminAmount as string) : row.amount,
           purchaseDate: toDateString(row.purchaseDate),
           period: row.period,
+          originalPeriod: row.originalPeriod ?? null,
           dueDate: row.dueDate ? toDateString(row.dueDate) : null,
           currentInstallment: row.currentInstallment as number,
           paymentMethod: row.paymentMethod as NonNullable<typeof row.paymentMethod>,
@@ -221,7 +221,6 @@ export const installmentsRepository = {
           accountId: row.transactionAccountId ?? row.cardAccountId,
           accountName: row.transactionAccountName ?? row.cardAccountName,
           accountLogo: row.transactionAccountLogo ?? row.cardAccountLogo,
-          anticipatedFromPeriod: row.anticipatedFromPeriod,
         },
       ];
     });

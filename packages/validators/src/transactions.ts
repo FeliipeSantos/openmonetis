@@ -18,6 +18,7 @@ import {
   transferLegs,
   validateTransactionSplits,
 } from "@openmonetis/domain/transactions";
+import { BudgetBucketFilterSchema, BudgetBucketSchema } from "./budget-rule";
 import { DueDateAdjustmentDetailsSchema } from "./due-date-rules";
 import { TagIdsSchema } from "./tags";
 
@@ -32,11 +33,15 @@ export {
   transactionTypes,
 };
 
-const dateSchema = z.iso.date();
-const periodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const dateSchema = z.iso.date().regex(/^[1-9]\d{3}-/);
+const periodSchema = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/);
 /** Local purchase time (America/Sao_Paulo), 24-hour "HH:MM". */
 export const transactionTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const nullableUuidSchema = z.string().uuid().nullable().optional();
+const nonBlankCoercedAmountSchema = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? Number.NaN : value),
+  z.coerce.number().nonnegative().max(999_999_999.99),
+);
 export const InstallmentOptionsQuerySchema = z
   .object({
     amount: z.coerce.number().positive().max(999_999_999.99).multipleOf(0.01),
@@ -108,11 +113,12 @@ const TransactionNameSchema = z.string().trim().min(1).max(160);
 
 const TransactionFieldsSchema = z.object({
   tagIds: TagIdsSchema.optional(),
+  budgetBucket: BudgetBucketSchema.nullable().optional().openapi({ example: "needs" }),
   type: z.enum(transactionTypes).openapi({ example: "expense" }),
   condition: z.enum(transactionConditions).default("single").openapi({ example: "single" }),
   paymentMethod: z.enum(paymentMethods).openapi({ example: "pix" }),
   name: TransactionNameSchema.openapi({ example: "Aluguel" }),
-  amount: z.number().positive().max(999_999_999.99).openapi({ example: 2500 }),
+  amount: z.number().positive().multipleOf(0.01).max(999_999_999.99).openapi({ example: 2500 }),
   purchaseDate: dateSchema.openapi({ example: "2026-07-07" }),
   purchaseTime: transactionTimeSchema.nullable().optional().openapi({
     example: "14:30",
@@ -160,7 +166,12 @@ const TransactionFieldsSchema = z.object({
     example: "Contrato residencial",
   }),
   splitShares: z
-    .array(z.object({ personId: z.string().uuid(), amount: z.number().positive() }))
+    .array(
+      z.object({
+        personId: z.string().uuid(),
+        amount: z.number().positive().multipleOf(0.01).max(999_999_999.99),
+      }),
+    )
     .min(2)
     .max(50)
     .nullable()
@@ -187,6 +198,14 @@ export const TransactionInputSchema = CreateTransactionFieldsSchema.superRefine(
       message: "installmentAmountMode is only allowed for installment transactions",
     });
   }
+  if (data.type === "income" && data.budgetBucket) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["budgetBucket"],
+      message: "Income transactions cannot be assigned to a 50/30/20 bucket",
+    });
+  }
+
   if (data.splitShares) {
     if (data.type === "transfer") {
       ctx.addIssue({
@@ -403,10 +422,48 @@ const UpdateTransactionFieldsSchema = TransactionFieldsSchema.omit({ condition: 
   .extend({ condition: z.enum(transactionConditions).optional() })
   .strict();
 
-export const UpdateTransactionInputSchema = UpdateTransactionFieldsSchema.refine(
-  (data) => Object.keys(data).length > 0,
-  {
-    message: "Provide at least one field to update",
+export const UpdateTransactionInputSchema = UpdateTransactionFieldsSchema.superRefine(
+  (data, ctx) => {
+    if (!Object.values(data).some((value) => value !== undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Provide at least one field to update",
+      });
+    }
+    if (data.type === "income" && data.budgetBucket) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["budgetBucket"],
+        message: "Income transactions cannot be assigned to a 50/30/20 bucket",
+      });
+    }
+
+    if (data.splitShares) {
+      if (data.type === "transfer") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["splitShares"],
+          message: "Transfers cannot be split between people",
+        });
+      } else if (
+        new Set(data.splitShares.map((share) => share.personId)).size !== data.splitShares.length
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["splitShares"],
+          message: "Split people must be unique",
+        });
+      } else if (
+        data.amount !== undefined &&
+        !validateTransactionSplits(data.amount, data.splitShares)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["splitShares"],
+          message: "Split people must be unique and sum to the total",
+        });
+      }
+    }
   },
 ).openapi("UpdateTransaction");
 
@@ -474,14 +531,15 @@ export const ListTransactionsQuerySchema = z
     personIds: csvUuidSchema,
     categoryIds: csvUuidSchema,
     tagIds: csvUuidSchema.optional(),
+    budgetBucket: BudgetBucketFilterSchema.optional(),
     withoutTags: z
       .literal("true")
       .transform(() => true as const)
       .optional(),
     accountIds: csvUuidSchema,
     cardIds: csvUuidSchema,
-    minAmount: z.coerce.number().nonnegative().max(999_999_999.99).optional(),
-    maxAmount: z.coerce.number().nonnegative().max(999_999_999.99).optional(),
+    minAmount: nonBlankCoercedAmountSchema.optional(),
+    maxAmount: nonBlankCoercedAmountSchema.optional(),
     dateStart: dateSchema.optional(),
     dateEnd: dateSchema.optional(),
     hasAttachments: z
@@ -593,6 +651,14 @@ export const BulkTagTransactionsInputSchema = BulkTransactionsInputSchema.extend
   .strict()
   .openapi("BulkTagTransactionsInput");
 export type BulkTagTransactionsInput = z.infer<typeof BulkTagTransactionsInputSchema>;
+export const BulkBudgetBucketTransactionsInputSchema = BulkTransactionsInputSchema.extend({
+  budgetBucket: BudgetBucketSchema.nullable(),
+})
+  .strict()
+  .openapi("BulkBudgetBucketTransactionsInput");
+export type BulkBudgetBucketTransactionsInput = z.infer<
+  typeof BulkBudgetBucketTransactionsInputSchema
+>;
 export const BulkRenameTransactionsInputSchema = z
   .object({
     items: z
@@ -669,7 +735,7 @@ export const PreviewTransactionImportInputSchema = z
 export const ImportedTransactionRowSchema = z.object({
   externalId: z.string().max(255).nullable(),
   purchaseDate: dateSchema,
-  amount: z.number().positive().max(999_999_999.99),
+  amount: z.number().positive().multipleOf(0.01).max(999_999_999.99),
   name: z.string().trim().min(1).max(160),
   type: z.enum(["income", "expense"]),
   categoryName: z.string().trim().max(120).nullable(),
@@ -1003,6 +1069,7 @@ export const TransactionOutputSchema = z
     invoicePaymentCardLogo: z.string().nullable(),
     categoryId: z.string().uuid().nullable(),
     tagIds: TagIdsSchema.optional(),
+    budgetBucket: BudgetBucketSchema.nullable().optional(),
     categoryName: z.string().nullable(),
     categoryIcon: z.string().nullable(),
     sourceAccountId: z.string().uuid().nullable(),

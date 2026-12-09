@@ -35,6 +35,7 @@ import {
 type BudgetCardProps = {
   budget: BudgetOutput;
   categorySlug?: string;
+  hierarchyHint?: string;
   onEdit: (budget: BudgetOutput) => void;
   onRemove: (budget: BudgetOutput) => Promise<void>;
   pending?: boolean;
@@ -43,6 +44,7 @@ type BudgetCardProps = {
 export function BudgetCard({
   budget,
   categorySlug,
+  hierarchyHint,
   onEdit,
   onRemove,
   pending = false,
@@ -151,9 +153,10 @@ export function BudgetCard({
             {budget.projectedAmount > 0 ? (
               <>
                 {" "}
-                + <MoneyValue amount={budget.projectedAmount} /> previsto em recorrências
+                + <MoneyValue amount={budget.projectedAmount} /> previsto
               </>
             ) : null}
+            {hierarchyHint ? <> · {hierarchyHint}</> : null}
           </p>
         ) : null}
       </CardContent>

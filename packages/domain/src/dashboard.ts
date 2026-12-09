@@ -21,6 +21,7 @@ export const dashboardWidgetIds = [
   "person-settlements",
   "budgets",
   "goals",
+  "budget-rule",
   "commitments",
   "income-expense-balance",
   "expense-categories",
@@ -86,12 +87,23 @@ export function normalizeDashboardWidgetPreferences(
     ...layoutWidgetIds.slice(4),
   ];
   const previousWidgetIds = layoutWidgetIds.filter((id) => id !== "goals");
+  const previousBeforeBudgetRuleWidgetIds = layoutWidgetIds.filter((id) => id !== "budget-rule");
+  const previousBeforeBothWidgetIds = layoutWidgetIds.filter(
+    (id) => id !== "goals" && id !== "budget-rule",
+  );
   const previousRecentDefaultOrder = [
     "accounts",
     "payment-status",
     "invoices",
     "bills",
     ...previousWidgetIds.slice(4),
+  ];
+  const previousBeforeBudgetRuleRecentDefaultOrder = [
+    "accounts",
+    "payment-status",
+    "invoices",
+    "bills",
+    ...previousBeforeBudgetRuleWidgetIds.slice(4),
   ];
   const migratedPreferenceOrder = savedOrder.map(
     (widgetId) => legacyDashboardWidgetIds[widgetId] ?? widgetId,
@@ -101,19 +113,27 @@ export function normalizeDashboardWidgetPreferences(
     savedOrder.every((id, index) => id === previousDefaultDashboardWidgetOrder[index]);
   const wasRecentDefaultOrder =
     matchesWidgetOrder(migratedPreferenceOrder, recentDefaultOrder) ||
-    matchesWidgetOrder(migratedPreferenceOrder, previousRecentDefaultOrder);
+    matchesWidgetOrder(migratedPreferenceOrder, previousRecentDefaultOrder) ||
+    matchesWidgetOrder(migratedPreferenceOrder, previousBeforeBudgetRuleRecentDefaultOrder);
   const wasCanonicalDefaultOrder =
     matchesWidgetOrder(savedOrder, layoutWidgetIds) ||
-    matchesWidgetOrder(savedOrder, previousWidgetIds);
+    matchesWidgetOrder(savedOrder, previousWidgetIds) ||
+    matchesWidgetOrder(savedOrder, previousBeforeBudgetRuleWidgetIds) ||
+    matchesWidgetOrder(savedOrder, previousBeforeBothWidgetIds);
   const uxFirst = ["payment-status", "inbox", "bills", "invoices"];
   const uxDefaultOrder = [...uxFirst, ...layoutWidgetIds.filter((id) => !uxFirst.includes(id))];
   const previousUxDefaultOrder = [
     ...uxFirst,
     ...previousWidgetIds.filter((id) => !uxFirst.includes(id)),
   ];
+  const previousBeforeBudgetRuleUxDefaultOrder = [
+    ...uxFirst,
+    ...previousBeforeBudgetRuleWidgetIds.filter((id) => !uxFirst.includes(id)),
+  ];
   const wasUxDefaultOrder =
     matchesWidgetOrder(savedOrder, uxDefaultOrder) ||
-    matchesWidgetOrder(savedOrder, previousUxDefaultOrder);
+    matchesWidgetOrder(savedOrder, previousUxDefaultOrder) ||
+    matchesWidgetOrder(savedOrder, previousBeforeBudgetRuleUxDefaultOrder);
   const wasDefaultOrder =
     wasPreviousDefaultOrder ||
     wasRecentDefaultOrder ||
@@ -207,6 +227,8 @@ export type DashboardMetricEntry = {
   excludeFromBalance: boolean;
   forecastAmount: number;
   forecastPeriod: string | null;
+  /** True for pending cash obligations not yet bound to an account (e.g. debt agreement installments). */
+  impactsProjectedCash?: boolean;
   origin: DashboardTransactionOrigin;
   period: string;
   personRole: "admin" | "external";
@@ -372,7 +394,14 @@ export function applyInvoicePaymentsToDashboardForecast(
   }
 
   return entries.map((entry) => {
-    if (!entry.cardId || !entry.forecastPeriod || entry.forecastAmount >= 0) return entry;
+    if (
+      !entry.cardId ||
+      !entry.forecastPeriod ||
+      entry.forecastAmount >= 0 ||
+      !contributesToProjected(entry)
+    ) {
+      return entry;
+    }
 
     const key = `${entry.cardId}:${entry.forecastPeriod}`;
     const paidCents = remainingPaidCentsByInvoice.get(key) ?? 0;
@@ -385,6 +414,11 @@ export function applyInvoicePaymentsToDashboardForecast(
 }
 
 function contributesToProjected(entry: DashboardMetricEntry) {
+  if (entry.impactsProjectedCash) {
+    return (
+      entry.personRole === "admin" && !entry.excludeFromBalance && entry.forecastPeriod !== null
+    );
+  }
   return (
     entry.personRole === "admin" &&
     entry.accountId !== null &&
@@ -450,7 +484,8 @@ function hasPeriodData(
   return entries.some((entry) => {
     if (metric === "projected") {
       return (
-        entry.forecastPeriod === period &&
+        entry.forecastPeriod !== null &&
+        entry.forecastPeriod <= period &&
         contributesToProjected(entry) &&
         Math.abs(toCents(entry.forecastAmount)) > 0
       );
@@ -569,7 +604,8 @@ export function calculateDashboardPaymentStatus(
       entry.adminAmount === null ||
       entry.type === "transfer" ||
       settlesCountedSpending(entry.origin) ||
-      entry.origin === "accountBalanceAdjustment"
+      entry.origin === "accountBalanceAdjustment" ||
+      entry.origin === "personSettlement"
     ) {
       continue;
     }
@@ -587,12 +623,18 @@ export function calculateDashboardPaymentStatus(
   }
 
   function category(values: { confirmed: number; pending: number }) {
-    const confirmed = Math.max(0, values.confirmed);
-    const pending = Math.max(0, values.pending);
+    const totalCents = Math.max(0, values.confirmed + values.pending);
+    const confirmed =
+      values.confirmed < 0
+        ? 0
+        : values.pending < 0
+          ? Math.max(0, values.confirmed + values.pending)
+          : values.confirmed;
+    const pending = totalCents - confirmed;
     return {
       confirmed: confirmed / 100,
       pending: pending / 100,
-      total: (confirmed + pending) / 100,
+      total: totalCents / 100,
     };
   }
 
@@ -612,6 +654,7 @@ export function calculateDashboardExpenseDistribution(
       entry.personRole === "admin" &&
       !settlesCountedSpending(entry.origin) &&
       entry.origin !== "accountBalanceAdjustment" &&
+      entry.origin !== "personSettlement" &&
       calculateExpenseImpact(entry) !== 0,
   );
   const totalCents = Math.max(
@@ -744,6 +787,7 @@ function groupCategoryBreakdown(
       entry.type === "transfer" ||
       settlesCountedSpending(entry.origin) ||
       entry.origin === "accountBalanceAdjustment" ||
+      entry.origin === "personSettlement" ||
       (entry.period !== period && entry.period !== previousPeriod)
     ) {
       continue;
@@ -787,28 +831,39 @@ function groupCategoryBreakdown(
     groups.set(groupId, group);
   }
 
-  const totalCents = [...groups.values()].reduce((total, group) => total + group.amountCents, 0);
-  const items = [...groups]
-    .filter(([, group]) => group.amountCents !== 0)
-    .map(([categoryId, group]) => ({
-      categoryId,
-      categoryName: group.categoryName,
-      categoryIcon: group.categoryIcon,
-      amount: group.amountCents / 100,
-      previousAmount: group.previousAmountCents / 100,
-      count: group.count,
-      percentage: totalCents > 0 ? Math.round((group.amountCents / totalCents) * 1_000) / 10 : 0,
-      subcategories: [...group.subcategoryCents]
-        .filter(([, cents]) => cents !== 0)
-        .map(([subcategoryId, cents]) => ({ categoryId: subcategoryId, amount: cents / 100 }))
-        .sort((left, right) => right.amount - left.amount),
-    }))
+  const rawTotalCents = [...groups.values()].reduce((total, group) => total + group.amountCents, 0);
+  const totalCents = Math.max(0, rawTotalCents);
+  const positiveGroups = [...groups].filter(([, group]) => group.amountCents > 0);
+  const resolvedAmounts = resolvePositiveGroupCents(
+    positiveGroups.map(([, group]) => group.amountCents),
+    totalCents,
+  );
+  const items = positiveGroups
+    .flatMap(([categoryId, group], index) => {
+      const amountCents = resolvedAmounts[index] ?? 0;
+      if (amountCents <= 0) return [];
+      return [
+        {
+          categoryId,
+          categoryName: group.categoryName,
+          categoryIcon: group.categoryIcon,
+          amount: amountCents / 100,
+          previousAmount: group.previousAmountCents / 100,
+          count: group.count,
+          percentage: totalCents > 0 ? Math.round((amountCents / totalCents) * 1_000) / 10 : 0,
+          subcategories: [...group.subcategoryCents]
+            .filter(([, cents]) => cents !== 0)
+            .map(([subcategoryId, cents]) => ({ categoryId: subcategoryId, amount: cents / 100 }))
+            .sort((left, right) => right.amount - left.amount),
+        },
+      ];
+    })
     .sort(
       (left, right) =>
         right.amount - left.amount || left.categoryName.localeCompare(right.categoryName),
     );
 
-  return { items, total: Math.max(0, totalCents) / 100 };
+  return { items, total: totalCents / 100 };
 }
 
 function groupExpenseDistribution<
@@ -829,18 +884,64 @@ function groupExpenseDistribution<
     groups.set(key, group);
   }
 
-  return [...groups]
-    .filter(([, group]) => group.amountCents !== 0)
-    .map(([key, group]) => ({
-      key,
-      amount: group.amountCents / 100,
-      count: group.count,
-      percentage: totalCents > 0 ? Math.round((group.amountCents / totalCents) * 1_000) / 10 : 0,
-    }))
+  const positiveGroups = [...groups].filter(([, group]) => group.amountCents > 0);
+  const resolvedAmounts = resolvePositiveGroupCents(
+    positiveGroups.map(([, group]) => group.amountCents),
+    totalCents,
+  );
+  return positiveGroups
+    .flatMap(([key, group], index) => {
+      const amountCents = resolvedAmounts[index] ?? 0;
+      if (amountCents <= 0) return [];
+      return [
+        {
+          key,
+          amount: amountCents / 100,
+          count: group.count,
+          percentage: totalCents > 0 ? Math.round((amountCents / totalCents) * 1_000) / 10 : 0,
+        },
+      ];
+    })
     .sort(
       (left, right) =>
         right.amount - left.amount || right.count - left.count || left.key.localeCompare(right.key),
     );
+}
+
+function resolvePositiveGroupCents(
+  positiveAmountsCents: readonly number[],
+  targetTotalCents: number,
+) {
+  if (targetTotalCents <= 0 || positiveAmountsCents.length === 0) {
+    return positiveAmountsCents.map(() => 0);
+  }
+  const positiveSumCents = positiveAmountsCents.reduce((sum, value) => sum + value, 0);
+  if (positiveSumCents <= targetTotalCents) return [...positiveAmountsCents];
+
+  const quotas = positiveAmountsCents.map((weight, index) => {
+    const numerator = BigInt(targetTotalCents) * BigInt(weight);
+    const denominator = BigInt(positiveSumCents);
+    return {
+      index,
+      floor: Number(numerator / denominator),
+      remainder: numerator % denominator,
+    };
+  });
+  let remaining = targetTotalCents - quotas.reduce((sum, item) => sum + item.floor, 0);
+  const order = [...quotas].sort((left, right) =>
+    left.remainder === right.remainder
+      ? left.index - right.index
+      : right.remainder > left.remainder
+        ? 1
+        : -1,
+  );
+  const result = quotas.map((item) => item.floor);
+  for (const item of order) {
+    if (remaining <= 0) break;
+    result[item.index] = (result[item.index] ?? 0) + 1;
+    remaining -= 1;
+  }
+  return result;
 }
 
 export const dashboardAttentionKinds = ["invoice", "bill", "task", "budget", "inbox"] as const;

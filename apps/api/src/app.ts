@@ -18,6 +18,7 @@ import { aiProvidersRepository } from "./repositories/ai-providers.repository";
 import { aiToolsRepository } from "./repositories/ai-tools.repository";
 import { attachmentsRepository } from "./repositories/attachments.repository";
 import { billsRepository } from "./repositories/bills.repository";
+import { budgetRuleRepository } from "./repositories/budget-rule.repository";
 import { budgetsRepository } from "./repositories/budgets.repository";
 import { cardsRepository, findCardByIdForUser } from "./repositories/cards.repository";
 import {
@@ -30,7 +31,10 @@ import {
 import { categoryTrendsRepository } from "./repositories/category-trends.repository";
 import { commitmentsRepository } from "./repositories/commitments.repository";
 import { dashboardRepository } from "./repositories/dashboard.repository";
-import { debtsRepository } from "./repositories/debts.repository";
+import {
+  debtsRepository,
+  listDebtAgreementInstallmentsForUser,
+} from "./repositories/debts.repository";
 import { deviceTokensRepository } from "./repositories/device-tokens.repository";
 import { dueDateRulesRepository } from "./repositories/due-date-rules.repository";
 import { establishmentsRepository } from "./repositories/establishments.repository";
@@ -75,6 +79,7 @@ import { createAiToolsRoute } from "./routes/ai-tools";
 import { createAttachmentsRoute } from "./routes/attachments";
 import { createAuthConfigRoute } from "./routes/auth-config";
 import { createBillsRoute } from "./routes/bills";
+import { createBudgetRuleRoute } from "./routes/budget-rule";
 import { createBudgetsRoute } from "./routes/budgets";
 import { createCalendarRoute } from "./routes/calendar";
 import { createCardsRoute } from "./routes/cards";
@@ -117,6 +122,7 @@ import { createAiToolsService } from "./services/ai-tools.service";
 import { createAttachmentsService } from "./services/attachments.service";
 import { createAuthConfigService } from "./services/auth-config.service";
 import { createBillsService } from "./services/bills.service";
+import { createBudgetRuleService } from "./services/budget-rule.service";
 import { createBudgetsService } from "./services/budgets.service";
 import { createCalendarService } from "./services/calendar.service";
 import { createCardsService } from "./services/cards.service";
@@ -189,10 +195,18 @@ const cardsService = createCardsService(cardsRepository, undefined, dueDateRules
 const cardsRoute = createCardsRoute(cardsService);
 const budgetsService = createBudgetsService(budgetsRepository, categoriesRepository);
 const budgetsRoute = createBudgetsRoute(budgetsService);
+const budgetRuleService = createBudgetRuleService(budgetRuleRepository);
+const budgetRuleRoute = createBudgetRuleRoute(budgetRuleService);
 const goalsService = createGoalsService(goalsRepository, accountsService);
 const goalsRoute = createGoalsRoute(goalsService);
-const debtsRoute = createDebtsRoute(createDebtsService(debtsRepository));
-const billsService = createBillsService(billsRepository, undefined, dueDateRulesRepository);
+const debtsService = createDebtsService(debtsRepository);
+const debtsRoute = createDebtsRoute(debtsService);
+const billsService = createBillsService(
+  billsRepository,
+  undefined,
+  dueDateRulesRepository,
+  debtsService,
+);
 const billsRoute = createBillsRoute(billsService);
 const categoriesRoute = createCategoriesRoute(createCategoriesService(categoriesRepository));
 const categoryTrendsRoute = createCategoryTrendsRoute(
@@ -252,6 +266,10 @@ const transactionsService = createTransactionsService(
   {
     synchronize: (ownerUserId, period) =>
       synchronizeRecurringExternalExpenses(externalExpensesRepository, { ownerUserId, period }),
+  },
+  {
+    listPending: (userId, options) =>
+      listDebtAgreementInstallmentsForUser(userId, { ...options, pendingOnly: true }),
   },
 );
 const transactionsRoute = createTransactionsRoute(transactionsService);
@@ -504,6 +522,18 @@ app.use("/budgets", privateCache);
 app.use("/budgets/*", privateCache);
 app.use("/budgets", requireAuth);
 app.use("/budgets/*", requireAuth);
+app.use("/budget-rule", privateCache);
+app.use("/budget-rule/*", privateCache);
+app.use("/budget-rule", requireAuth);
+app.use("/budget-rule/*", requireAuth);
+app.use(
+  "/budget-rule/*",
+  createMutationRateLimit({
+    windowMs: 60_000,
+    max: 60,
+    key: (context) => `budget-rule:${context.get("userId")}`,
+  }),
+);
 app.use("/goals", privateCache);
 app.use("/goals/*", privateCache);
 app.use("/goals", requireAuth);
@@ -859,6 +889,7 @@ app.route("/api/auth/device", companionDeviceRoute);
 app.route("/accounts", accountsRoute);
 app.route("/cards", cardsRoute);
 app.route("/budgets", budgetsRoute);
+app.route("/budget-rule", budgetRuleRoute);
 app.route("/goals", goalsRoute);
 app.route("/debts", debtsRoute);
 app.route("/bills", billsRoute);

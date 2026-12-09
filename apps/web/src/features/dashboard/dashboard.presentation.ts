@@ -51,7 +51,9 @@ export function getAccountBalanceShare(balance: number, totalMagnitude: number) 
 
 /** A percentage number with up to one decimal, without the "%" sign. */
 export function formatDashboardPercentage(value: number) {
-  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(value);
+  const rounded = Math.round(value * 10) / 10;
+  const normalized = !Number.isFinite(rounded) || rounded === 0 ? 0 : rounded;
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(normalized);
 }
 
 export function formatAccountBalanceShare(share: number) {
@@ -64,8 +66,8 @@ export function getPaymentStatusPercentage(confirmed: number, total: number) {
 }
 
 export function formatDashboardPeriod(period: string, compact = false) {
-  const [year, month] = period.split("-").map(Number);
-  if (!year || !month) return period;
+  const match = /^([1-9]\d{3})-(0[1-9]|1[0-2])$/.exec(period);
+  if (!match) return period;
 
   const formatted = formatDateInBrazil(periodToSafeInstant(period), {
     month: compact ? "short" : "long",
@@ -213,4 +215,90 @@ export const attentionActionLabels: Record<DashboardAttentionKind, string> = {
 
 export function isDefaultDashboardWidgetPreferences(preferences: DashboardWidgetPreferences) {
   return areDashboardWidgetPreferencesEqual(preferences, createDefaultDashboardWidgetPreferences());
+}
+
+export type DashboardSlotLayout = {
+  mdSpan: 1 | 2;
+  xlSpan: 2 | 3 | 4 | 6;
+};
+
+/**
+ * Computes responsive column spans (2-col on md, 6-col base on xl) so every row in a section
+ * fills cleanly without trailing empty slots. Regular widgets default to 1/3 (2 of 6) and wide
+ * widgets to 2/3 (4 of 6). When a final row would hold 1 orphan regular widget after a full
+ * 3-regular row, those last 4 widgets rebalance into a 2x2 (3+3, 3+3) instead of stretching a
+ * single narrow widget across 100% width.
+ */
+export function computeDashboardSectionLayout<T extends { id: string; wide?: boolean }>(
+  items: readonly T[],
+): Map<string, DashboardSlotLayout> {
+  const mdSpans = new Map<string, 1 | 2>();
+  const xlSpans = new Map<string, 2 | 3 | 4 | 6>();
+
+  const mdRows: T[][] = [];
+  for (const item of items) {
+    if (item.wide) {
+      mdRows.push([item]);
+      continue;
+    }
+    const lastRow = mdRows.at(-1);
+    if (lastRow && lastRow.length === 1 && !lastRow[0].wide) {
+      lastRow.push(item);
+    } else {
+      mdRows.push([item]);
+    }
+  }
+  for (const row of mdRows) {
+    const span: 1 | 2 = row.length === 1 ? 2 : 1;
+    for (const item of row) mdSpans.set(item.id, span);
+  }
+
+  const xlRows: Array<{ items: T[]; used: number }> = [];
+  for (const item of items) {
+    const base = item.wide ? 4 : 2;
+    const lastRow = xlRows.at(-1);
+    if (lastRow && lastRow.used + base <= 6) {
+      lastRow.items.push(item);
+      lastRow.used += base;
+    } else {
+      xlRows.push({ items: [item], used: base });
+    }
+  }
+
+  const lastXlRow = xlRows.at(-1);
+  const previousXlRow = xlRows.at(-2);
+  if (
+    lastXlRow &&
+    previousXlRow &&
+    lastXlRow.items.length === 1 &&
+    !lastXlRow.items[0].wide &&
+    previousXlRow.items.length === 3 &&
+    previousXlRow.items.every((item) => !item.wide)
+  ) {
+    const moved = previousXlRow.items.pop();
+    if (moved) {
+      previousXlRow.used -= 2;
+      lastXlRow.items.unshift(moved);
+      lastXlRow.used += 2;
+    }
+  }
+
+  for (const row of xlRows) {
+    if (row.used === 6) {
+      for (const item of row.items) xlSpans.set(item.id, item.wide ? 4 : 2);
+    } else if (row.items.length === 1) {
+      xlSpans.set(row.items[0].id, 6);
+    } else {
+      for (const item of row.items) xlSpans.set(item.id, 3);
+    }
+  }
+
+  const result = new Map<string, DashboardSlotLayout>();
+  for (const item of items) {
+    result.set(item.id, {
+      mdSpan: mdSpans.get(item.id) ?? 1,
+      xlSpan: xlSpans.get(item.id) ?? (item.wide ? 4 : 2),
+    });
+  }
+  return result;
 }

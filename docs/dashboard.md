@@ -12,9 +12,9 @@ urgentes ordenadas por gravidade.
 - Os endpoints individuais continuam disponíveis para recargas parciais; **Precisa de atenção**
   (`/dashboard/attention`) e **preferências de widgets** (`/dashboard/preferences`) são carregados à
   parte.
-- **Personalização (`dashboard_preferences`):** são **21** widgets conhecidos (`attention`,
+- **Personalização (`dashboard_preferences`):** são **22** widgets conhecidos (`attention`,
   `accounts`, `invoices`, `bills`, `payment-status`, `recurring-expenses`, `installments`, `inbox`,
-  `person-settlements`, `budgets`, `goals`, `commitments`, `income-expense-balance`,
+  `person-settlements`, `budgets`, `budget-rule`, `goals`, `commitments`, `income-expense-balance`,
   `expense-categories`, `category-trends`, `income-categories`, `category-transactions`, `people`,
   `payment-conditions`, `payment-methods`, `notes`).
   - `attention` fica sempre fixo no topo (`order[0]`), mas pode ser ocultado em `hidden`.
@@ -37,8 +37,9 @@ As regras puras ficam em `packages/domain/src/dashboard.ts`:
   - `accounts` opera em regime de caixa (`accountingBasis: "cash"`, sem pendentes); `totalBalance`
     desconsidera contas marcadas como `excludeFromBalance`.
   - `metrics.projected` parte do saldo atual das contas incluídas no saldo total e soma movimentos
-    ainda pendentes da pessoa administradora até o período consultado, descontando alocações já
-    pagas de faturas (`invoice_payment_allocations`) para não subtrair uma fatura duas vezes.
+    ainda pendentes da pessoa administradora até o período consultado (incluindo parcelas pendentes
+    de acordos de dívidas), descontando alocações já pagas de faturas
+    (`invoice_payment_allocations`) para não subtrair uma fatura duas vezes.
   - `paymentStatus` separa receitas e despesas do período entre `confirmed` (no cartão, fatura
     `paid`) e `pending`.
 - **Origens excluídas e reduções:**
@@ -87,7 +88,7 @@ Todas as rotas exigem sessão autenticada, filtram por usuário e respondem `{ d
 | `GET /dashboard/category-breakdown?period=YYYY-MM` | Totais de receitas e despesas agrupados por categoria pai. |
 | `GET /dashboard/people-expenses?period=YYYY-MM` | Despesas do mês por pessoa (incluindo rateios). |
 | `GET /dashboard/attention?period=YYYY-MM` | Itens urgentes e `unavailableSources`. |
-| `GET /dashboard/preferences` | Ordem e visibilidade dos 21 widgets. |
+| `GET /dashboard/preferences` | Ordem e visibilidade dos 22 widgets. |
 | `PUT /dashboard/preferences` | Salva `order` e `hidden` (sem duplicatas, schema estrito). |
 | `DELETE /dashboard/preferences` | Restaura a configuração padrão dos widgets. |
 

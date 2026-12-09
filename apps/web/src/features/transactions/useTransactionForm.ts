@@ -124,6 +124,9 @@ export function useTransactionForm({
   function handleTypeChange(value: TransactionFormValues["type"]) {
     form.setFieldValue("type", value);
     form.setFieldValue("categoryId", "");
+    if (value === "income") {
+      form.setFieldValue("budgetBucket", null);
+    }
 
     if (value === "transfer") {
       form.setFieldValue("paymentMethod", "bank_transfer");
@@ -144,6 +147,13 @@ export function useTransactionForm({
 
   function handlePersonChange(personId: string) {
     form.setFieldValue("personId", personId);
+    if (
+      adminPerson &&
+      personId !== adminPerson.id &&
+      !form.getFieldValue("splitShares").some((share) => share.personId === adminPerson.id)
+    ) {
+      form.setFieldValue("budgetBucket", null);
+    }
   }
 
   function handlePaymentMethodChange(value: TransactionFormValues["paymentMethod"]) {

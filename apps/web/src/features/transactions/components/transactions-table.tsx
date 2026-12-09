@@ -81,11 +81,12 @@ export function TransactionsTable({
         pending={pendingTransactionId !== null && pendingTransactionId === transaction.recordId}
         period={period}
         settlementPending={
+          pendingSettlementKey !== null &&
           pendingSettlementKey ===
-          (transaction.recordId ??
-            (transaction.recurringRuleId
-              ? `${transaction.recurringRuleId}:${transaction.purchaseDate}`
-              : null))
+            (transaction.recordId ??
+              (transaction.recurringRuleId
+                ? `${transaction.recurringRuleId}:${transaction.purchaseDate}`
+                : null))
         }
         transaction={transaction}
       />

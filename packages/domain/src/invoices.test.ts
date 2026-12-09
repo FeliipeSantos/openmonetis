@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   calculateInvoicePersonBalances,
+  calculateInvoiceTotalAmount,
   createInvoiceAdjustmentDraft,
   type InvoicePersonBalance,
   type InvoicePersonMovement,
@@ -194,4 +195,13 @@ test("a charge reopens only the paid invoices it lands on, once each", () => {
     ["2026-12"],
   );
   assert.deepEqual(selectInvoicePeriodsReopenedByCharge([], ["2026-12"]), []);
+});
+
+test("invoice total reconciles participant balances with the card summary under cross-person refunds", () => {
+  const people = calculateInvoicePersonBalances(
+    [movement("alice", -100), movement("bruno", 30)],
+    [],
+  );
+  assert.equal(calculateInvoiceTotalAmount(people, 70), 70);
+  assert.equal(calculateInvoiceTotalAmount(people, 0), 0);
 });

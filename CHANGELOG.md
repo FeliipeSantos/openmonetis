@@ -226,6 +226,90 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Subcategorias passam a exibir o próprio ícone na lista de categorias e nas tendências por
   categoria, usando o ícone da categoria principal só quando não têm um ícone definido.
 
+## [0.23.0] - 2026-12-06
+
+Chega a Regra 50/30/20 com página dedicada, classificação em Lançamentos e widget no Painel mensal,
+além de acordos parcelados mais completos em Dívidas com entrada opcional, edição individual de
+parcelas e integração ao fluxo de caixa. A versão também aprimora Despesas parceladas e a evolução
+por forma de pagamento em Pessoas, refina o painel e a barra de navegação e corrige casos de borda
+em Orçamentos, domínio e contratos da API.
+
+### Adicionado
+
+- Regra 50/30/20: nova tela em Finanças para acompanhar Essenciais, Desejos e Poupança, com metas
+  personalizáveis, triagem rápida, evolução de 6 meses e widget no Painel mensal.
+- Lançamentos: classificação opcional na regra 50/30/20 em despesas, parcelas, recorrências e
+  transferências, com sugestões, filtro dedicado e classificação em lote.
+- Dívidas: acordos parcelados aceitam entrada opcional e edição individual de valor e vencimento
+  das parcelas em aberto (#11, @asventura96).
+- Dívidas: parcelas pendentes de acordos passam a integrar Lançamentos, Contas a pagar, Calendário,
+  Visão geral, Compromissos, Orçamentos e Distribuição (#11, @asventura96).
+- Despesas parceladas: a antecipação de parcelas no cartão passa a aceitar o valor final informado
+  pelo banco, calculando automaticamente o desconto como ajuste na fatura.
+- Despesas parceladas: nova opção Ocultar quitadas na lista de compras parceladas.
+- API: rotas `/budget-rule`, `/budget-rule/settings`, `/budget-rule/classify`,
+  `PATCH /transactions/bulk/budget-bucket` e filtro `budgetBucket` em `/transactions`. Migration
+  `0043_budget_rule`.
+- API: `PATCH /debts/{id}/agreement/installments`, entrada e parcelas em `POST /debts/{id}/agreement`,
+  `isDownPayment` e campos de dívida em `/bills`. Migration `0042_debt_agreement_installments`.
+- API: `finalAmount` alternativo a `discount` em
+  `POST /reports/installments/{seriesId}/anticipations`, e `originalEndPeriod` e `originalPeriod`
+  em `GET /reports/installments`.
+
+### Alterado
+
+- Pessoas: o gráfico Evolução (últimos 6 meses) agora subdivide cada barra por forma de pagamento,
+  com legenda e detalhamento no tooltip.
+- API: cada item de `history` em `GET /people/{id}/summary` passa a incluir `paymentMethods` com o
+  valor por forma de pagamento no mês.
+- Visão geral: grade de widgets agora se adapta sem deixar espaços vazios, o card Precisa de
+  atenção recebeu acabamento neutro mais limpo e Contas a pagar e Faturas exibem datas relativas
+  de pagamento e o status Tudo certo.
+- Visão geral: os cartões de métricas ganharam comparação com o mês anterior alinhada nas pontas e
+  área de clique ampliada no atalho de lançamentos.
+- Navegação: itens inativos da barra superior usam tom mais discreto e a seção ativa ganha maior
+  contraste em todos os temas.
+- Interface: barras de progresso padronizadas na mesma altura em todo o aplicativo e percentual de
+  orçamentos movido para o lado da categoria no widget do painel.
+- Despesas parceladas: compras antecipadas exibem o término real com o prazo original riscado e
+  sinalizam cada parcela antecipada nos detalhes.
+- Despesas parceladas: a simulação de quitação considera apenas parcelas futuras e o selo Quitada
+  ganha destaque visual.
+
+### Corrigido
+
+- Orçamentos: limites em categorias principais passam a somar gastos das subcategorias, tirá-las
+  de Categorias sem limite e deduplicar sublimites no resumo (#10, @polkorny).
+- Financeiro: corrigidos casos de borda em arredondamentos, faturas com estorno entre pessoas,
+  datas de fechamento, séries recorrentes e exibição de valores.
+- API: validação reforçada para datas reais, valores com até duas casas decimais, caminhos de logos
+  e avatares, `PATCH` sem campos e calendários sem dias úteis (`CALENDAR_NO_BUSINESS_DAY`).
+- Novidades: instalações no canal beta passam a avisar apenas sobre pré-releases beta posteriores,
+  ignorando versões estáveis.
+- Novidades: botão Ver notas completas no aviso de atualização agora fica alinhado à direita do
+  card.
+
+### Notas de atualização
+
+- Banco: as migrations `0042_debt_agreement_installments` (cria `debt_agreement_installments` e
+  preenche automaticamente as parcelas dos acordos já cadastrados) e `0043_budget_rule` (cria o
+  enum `budget_bucket`, a tabela `budget_rule_settings` e a coluna opcional `budget_bucket` em
+  `transactions` e `recurring_transaction_rules`) são aplicadas na inicialização. Faça backup do
+  PostgreSQL antes de atualizar e acompanhe `docker compose logs migrator`; desfazer as migrations
+  exige restaurar o backup anterior.
+- API: adicionadas `/budget-rule`, `/budget-rule/settings`, `/budget-rule/classify`,
+  `PATCH /transactions/bulk/budget-bucket` e `PATCH /debts/{id}/agreement/installments`; incluídos
+  `budgetBucket` em lançamentos e filtros de `GET /transactions` e `GET /transactions/export`,
+  `paymentMethods` em `GET /people/{id}/summary`, `originalEndPeriod` e `originalPeriod` em
+  `GET /reports/installments`, `finalAmount` em `POST /reports/installments/{seriesId}/anticipations`,
+  `downPaymentAmount`, `downPaymentDueDate`, `installments` e `isDownPayment` em acordos de dívidas
+  e campos opcionais de dívida em `/bills`. Contratos de escrita passaram a recusar parcelas
+  vencidas ou do mês atual em `POST /reports/installments/payoff-simulations`
+  (`400 installment_payoff_invalid_selection`), datas impossíveis ou com ano abaixo de `1000`,
+  valores com mais de duas casas decimais, logos/avatares fora de `/logos/`, `/avatars/` ou
+  HTTP(S), `PATCH` sem campos e calendários sem dias úteis (`400 CALENDAR_NO_BUSINESS_DAY`).
+  Clientes com validação estrita devem aceitar os novos campos e respeitar essas restrições.
+
 ## [0.22.0] - 2026-11-29
 
 Chega o suporte a pré-releases beta com canal isolado no Docker, GitHub Pre-release e instaladores,
@@ -2054,7 +2138,8 @@ API-first, com cliente web em PT-BR, domínio financeiro isolado e implantação
 - Backup e restauração definidos como operações de infraestrutura, cobrindo PostgreSQL, objetos do
   storage e segredos da implantação.
 
-[Unreleased]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/felipegcoutinho/openmonetis-v2/compare/v0.20.0...v0.20.1

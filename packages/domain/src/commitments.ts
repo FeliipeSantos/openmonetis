@@ -39,6 +39,17 @@ export type CommitmentSingleEntry = {
   amount: string | number;
 };
 
+export type CommitmentDebtAgreement = {
+  debtId: string;
+  name: string;
+  installments: ReadonlyArray<{
+    number: number;
+    amount: string | number;
+    dueDate: string;
+    isPaid: boolean;
+  }>;
+};
+
 export type CommitmentMonth = {
   period: string;
   installmentsAmount: number;
@@ -96,6 +107,7 @@ export function calculateCommitments(input: {
   installmentRows: readonly InstallmentReportRow[];
   recurringRules: readonly CategoryTrendRecurringRule[];
   singleEntries: readonly CommitmentSingleEntry[];
+  debtAgreements?: readonly CommitmentDebtAgreement[];
 }): CommitmentsReport {
   const periods = Array.from({ length: input.months }, (_, index) =>
     addMonthsToPeriod(input.period, index),
@@ -118,11 +130,41 @@ export function calculateCommitments(input: {
     }
   }
 
+  const debtEndingSeries: EndingInstallmentSeries[] = [];
+  if (periods.length === 0) {
+    return { period: input.period, months: [], endingSeries: [], relief: null };
+  }
   const lastPeriod = periods[periods.length - 1] as string;
+  for (const agreement of input.debtAgreements ?? []) {
+    let endPeriod: string | null = null;
+    let pendingCents = 0;
+    const centsByPeriod = new Map<string, number>();
+
+    for (const installment of agreement.installments) {
+      const installmentPeriod = installment.dueDate.slice(0, 7);
+      const cents = moneyToCents(installment.amount);
+      add(installmentPeriod, "installments", cents);
+      centsByPeriod.set(installmentPeriod, (centsByPeriod.get(installmentPeriod) ?? 0) + cents);
+      if (!installment.isPaid) {
+        pendingCents += cents;
+        if (endPeriod === null || installmentPeriod > endPeriod) endPeriod = installmentPeriod;
+      }
+    }
+
+    if (pendingCents > 0 && endPeriod && endPeriod >= input.period && endPeriod <= lastPeriod) {
+      debtEndingSeries.push({
+        seriesId: agreement.debtId,
+        name: `Acordo · ${agreement.name}`,
+        endPeriod,
+        monthlyAmount: (centsByPeriod.get(endPeriod) ?? 0) / 100,
+        remainingAmount: pendingCents / 100,
+      });
+    }
+  }
   for (const rule of input.recurringRules) {
     if (rule.status !== "active") continue;
     for (const occurrencePeriod of listPeriodRange(
-      addMonthsToPeriod(input.period, -2),
+      addMonthsToPeriod(input.period, -3),
       addMonthsToPeriod(lastPeriod, 1),
     )) {
       for (const purchaseDate of listRecurrenceDatesInPeriod({
@@ -148,6 +190,14 @@ export function calculateCommitments(input: {
   }
 
   for (const entry of input.singleEntries) {
+    if (
+      entry.origin === "invoicePayment" ||
+      entry.origin === "recordedDebtPayment" ||
+      entry.origin === "accountBalanceAdjustment" ||
+      entry.origin === "personSettlement"
+    ) {
+      continue;
+    }
     if (entry.type === "income" && !isExpenseReduction(entry)) {
       add(entry.period, "income", moneyToCents(entry.amount));
       continue;
@@ -179,18 +229,12 @@ export function calculateCommitments(input: {
     };
   });
 
-  const endingSeries = installmentGroups
-    .flatMap((group) => {
-      const pending = group.installments.filter((item) => item.status === "pending");
-      if (pending.length === 0) return [];
-      // Anticipated installments move to an earlier invoice, so the series really ends in the
-      // last month that still holds an installment, not in its original schedule.
-      const endPeriod = pending.reduce(
-        (latest, item) => (item.period > latest ? item.period : latest),
-        pending[0].period,
-      );
-      if (endPeriod < input.period || endPeriod > lastPeriod) return [];
-      // What stops being charged each month: the regular installment, not an anticipated total.
+  const endingSeries = [
+    ...installmentGroups.flatMap((group) => {
+      if (group.pendingInstallmentCount === 0 || !group.endPeriod) return [];
+      if (group.endPeriod < input.period || group.endPeriod > lastPeriod) return [];
+      // Fork: what stops being charged each month is the regular installment, not an anticipated
+      // total that landed in the last month.
       const regular = [...group.installments].sort(
         (left, right) => right.installmentNumber - left.installmentNumber,
       )[0];
@@ -198,18 +242,19 @@ export function calculateCommitments(input: {
         {
           seriesId: group.seriesId,
           name: group.name,
-          endPeriod,
+          endPeriod: group.endPeriod,
           monthlyAmount: regular?.amount ?? 0,
           remainingAmount: group.pendingAmount,
         },
       ];
-    })
-    .sort(
-      (left, right) =>
-        left.endPeriod.localeCompare(right.endPeriod) ||
-        right.monthlyAmount - left.monthlyAmount ||
-        left.seriesId.localeCompare(right.seriesId),
-    );
+    }),
+    ...debtEndingSeries,
+  ].sort(
+    (left, right) =>
+      left.endPeriod.localeCompare(right.endPeriod) ||
+      right.monthlyAmount - left.monthlyAmount ||
+      left.seriesId.localeCompare(right.seriesId),
+  );
 
   return { period: input.period, months, endingSeries, relief: findRelief(months) };
 }

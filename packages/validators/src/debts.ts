@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import {
+  debtAgreementDownPaymentNumber,
   debtEntryKinds,
   debtPaymentMethods,
   debtStatuses,
@@ -8,7 +9,7 @@ import {
 } from "@openmonetis/domain/debts";
 
 const moneySchema = z.number().finite().positive().multipleOf(0.01).max(999_999_999.99);
-const dateSchema = z.iso.date();
+const dateSchema = z.iso.date().regex(/^[1-9]\d{3}-/);
 const noteSchema = z.string().trim().min(1).max(240).nullable();
 
 export const DebtParamsSchema = z.object({
@@ -16,11 +17,15 @@ export const DebtParamsSchema = z.object({
 });
 
 export const DebtInstallmentParamsSchema = DebtParamsSchema.extend({
-  number: z.coerce
-    .number()
-    .int()
-    .min(minimumDebtAgreementInstallments)
-    .max(maximumDebtAgreementInstallments)
+  number: z
+    .preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? Number.NaN : value),
+      z.coerce
+        .number()
+        .int()
+        .min(debtAgreementDownPaymentNumber)
+        .max(maximumDebtAgreementInstallments),
+    )
     .openapi({ param: { name: "number", in: "path" } }),
 });
 
@@ -50,7 +55,10 @@ export const UpdateDebtInputSchema = z
     note: noteSchema.optional(),
   })
   .strict()
-  .refine((input) => Object.keys(input).length > 0, "At least one field is required")
+  .refine(
+    (input) => Object.values(input).some((value) => value !== undefined),
+    "At least one field is required",
+  )
   .openapi("UpdateDebtInput");
 
 export const DebtBalanceUpdateInputSchema = z
@@ -77,6 +85,18 @@ export const DebtInstallmentPaymentInputSchema = z
   .strict()
   .openapi("DebtInstallmentPaymentInput");
 
+export const DebtAgreementScheduleItemSchema = z
+  .object({
+    number: z
+      .number()
+      .int()
+      .min(debtAgreementDownPaymentNumber)
+      .max(maximumDebtAgreementInstallments),
+    amount: moneySchema,
+    dueDate: dateSchema,
+  })
+  .strict();
+
 export const DebtAgreementInputSchema = z
   .object({
     totalAmount: moneySchema,
@@ -86,12 +106,94 @@ export const DebtAgreementInputSchema = z
       .min(minimumDebtAgreementInstallments)
       .max(maximumDebtAgreementInstallments),
     firstDueDate: dateSchema,
+    downPaymentAmount: moneySchema.optional().openapi({
+      description:
+        "Optional down payment amount (separate from the monthly installments); the remaining balance is split evenly across installmentCount",
+    }),
+    downPaymentDueDate: dateSchema.optional().openapi({
+      description:
+        "Optional due date for the down payment; defaults to firstDueDate and must be on or before it",
+    }),
+    installments: z
+      .array(DebtAgreementScheduleItemSchema)
+      .min(minimumDebtAgreementInstallments)
+      .max(maximumDebtAgreementInstallments + 1)
+      .optional(),
   })
   .strict()
+  .superRefine((input, ctx) => {
+    if (input.downPaymentAmount !== undefined && input.downPaymentAmount >= input.totalAmount) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["downPaymentAmount"],
+        message: "downPaymentAmount must be less than totalAmount",
+      });
+    }
+    if (input.downPaymentDueDate !== undefined && input.downPaymentDueDate > input.firstDueDate) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["downPaymentDueDate"],
+        message: "downPaymentDueDate must be on or before firstDueDate",
+      });
+    }
+    if (input.installments) {
+      const numbers = new Set(input.installments.map((item) => item.number));
+      if (numbers.size !== input.installments.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["installments"],
+          message: "Duplicate installment numbers are not allowed",
+        });
+      }
+      const downPayment = input.installments.find(
+        (item) => item.number === debtAgreementDownPaymentNumber,
+      );
+      const firstInstallment = input.installments.find((item) => item.number === 1);
+      if (downPayment && firstInstallment && downPayment.dueDate > firstInstallment.dueDate) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["installments"],
+          message: "Down payment due date must be on or before the first installment due date",
+        });
+      }
+    }
+  })
   .openapi("DebtAgreementInput");
 
+export const UpdateDebtAgreementInstallmentsInputSchema = z
+  .object({
+    installments: z
+      .array(DebtAgreementScheduleItemSchema)
+      .min(minimumDebtAgreementInstallments)
+      .max(maximumDebtAgreementInstallments + 1),
+  })
+  .strict()
+  .superRefine((input, ctx) => {
+    const numbers = new Set(input.installments.map((item) => item.number));
+    if (numbers.size !== input.installments.length) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["installments"],
+        message: "Duplicate installment numbers are not allowed",
+      });
+    }
+    const downPayment = input.installments.find(
+      (item) => item.number === debtAgreementDownPaymentNumber,
+    );
+    const firstInstallment = input.installments.find((item) => item.number === 1);
+    if (downPayment && firstInstallment && downPayment.dueDate > firstInstallment.dueDate) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["installments"],
+        message: "Down payment due date must be on or before the first installment due date",
+      });
+    }
+  })
+  .openapi("UpdateDebtAgreementInstallmentsInput");
+
 const DebtInstallmentOutputSchema = z.object({
-  number: z.number().int().positive(),
+  number: z.number().int().nonnegative(),
+  isDownPayment: z.boolean(),
   amount: z.number().positive(),
   dueDate: dateSchema,
   isPaid: z.boolean(),
@@ -104,7 +206,7 @@ export const DebtEntryOutputSchema = z
     kind: z.enum(debtEntryKinds),
     amount: z.number().openapi({ description: "Signed effect on the balance" }),
     date: dateSchema,
-    installmentNumber: z.number().int().positive().nullable(),
+    installmentNumber: z.number().int().nonnegative().nullable(),
     transactionId: z.uuid().nullable(),
     accountName: z.string().nullable(),
   })
@@ -161,6 +263,9 @@ export type DebtBalanceUpdateInput = z.infer<typeof DebtBalanceUpdateInputSchema
 export type DebtPaymentInput = z.infer<typeof DebtPaymentInputSchema>;
 export type DebtInstallmentPaymentInput = z.infer<typeof DebtInstallmentPaymentInputSchema>;
 export type DebtAgreementInput = z.infer<typeof DebtAgreementInputSchema>;
+export type UpdateDebtAgreementInstallmentsInput = z.infer<
+  typeof UpdateDebtAgreementInstallmentsInputSchema
+>;
 export type DebtEntryOutput = z.infer<typeof DebtEntryOutputSchema>;
 export type DebtOutput = z.infer<typeof DebtOutputSchema>;
 export type DebtsOutput = z.infer<typeof DebtsOutputSchema>;

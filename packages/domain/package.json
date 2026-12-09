@@ -1,6 +1,6 @@
 {
   "name": "@openmonetis/domain",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -23,6 +23,7 @@
     "./attachments": "./src/attachments.ts",
     "./bills": "./src/bills.ts",
     "./budgets": "./src/budgets.ts",
+    "./budget-rule": "./src/budget-rule.ts",
     "./goals": "./src/goals.ts",
     "./notes": "./src/notes.ts",
     "./person-reports": "./src/person-reports.ts",
@@ -54,6 +55,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "fast-check": "^4.11.0",
     "typescript": "^7.0.2"
   }
 }

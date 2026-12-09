@@ -323,6 +323,20 @@
       "when": 1795797045821,
       "tag": "0045_debts",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796231263497,
+      "tag": "0046_debt_agreement_installments",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796518821633,
+      "tag": "0047_budget_rule",
+      "breakpoints": true
     }
   ]
 }

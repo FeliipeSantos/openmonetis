@@ -1,6 +1,6 @@
 {
   "name": "openmonetis",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "description": "API-first self-hosted personal finance manager",
   "type": "module",
   "private": true,
@@ -60,6 +60,7 @@
     "test:coverage": "c8 node scripts/run-tests.mjs",
     "test:integration": "node scripts/run-integration-tests.mjs",
     "test:financial-distribution:integration": "FINANCIAL_DISTRIBUTION_INTEGRATION_TEST=1 tsx --test apps/api/src/financial-distribution.integration.test.ts",
+    "test:budget-rule:integration": "BUDGET_RULE_INTEGRATION_TEST=1 tsx --test apps/api/src/budget-rule.integration.test.ts",
     "test:financial-integrity:integration": "FINANCIAL_INTEGRITY_INTEGRATION_TEST=1 tsx --test apps/api/src/financial-integrity.integration.test.ts",
     "test:fork:integration": "FORK_INTEGRATION_TEST=1 tsx --test apps/api/src/fork-customizations.integration.test.ts",
     "test:storage:live": "REAL_STORAGE_INTEGRATION_TEST=1 tsx --test apps/api/src/storage-real.integration.test.ts"

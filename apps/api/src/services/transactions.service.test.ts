@@ -52,6 +52,7 @@ function persistedTransaction(source: TransactionWithRelations) {
   return {
     ...source,
     tagIds: source.tagIds ?? [],
+    budgetBucket: source.budgetBucket ?? null,
     plannedAmount: source.plannedAmount ?? source.amount,
     settledAmount: source.settledAmount ?? null,
     settledDate: source.settledDate ?? null,
@@ -1127,8 +1128,8 @@ test("a split refund conserves cents, inherits financial relations and leaves th
   assert.deepEqual(
     drafts[0].splits.map((s) => [s.personId, s.amount]),
     [
-      [firstPersonId, 6],
-      [secondPersonId, 4.01],
+      [firstPersonId, 6.01],
+      [secondPersonId, 4],
     ],
   );
   assert.equal(drafts[0].record.amount, "10.01");
@@ -3028,6 +3029,88 @@ test("untagged filters reject conflicting tag selections and malformed switches"
   assert.equal(ListTransactionsQuerySchema.parse({ withoutTags: "true" }).withoutTags, true);
 });
 
+test("budget bucket filter matches pillars and limits unclassified to eligible entries", async () => {
+  const dependencies = new Proxy(
+    {
+      listTransactionsByPeriod: async () => [
+        transactionFixture({
+          id: "a0000000-0000-4000-8000-000000000001",
+          name: "Aluguel",
+          type: "expense",
+          budgetBucket: "needs",
+        }),
+        transactionFixture({
+          id: "a0000000-0000-4000-8000-000000000002",
+          name: "Cinema",
+          type: "expense",
+          budgetBucket: "wants",
+        }),
+        transactionFixture({
+          id: "a0000000-0000-4000-8000-000000000003",
+          name: "Aporte",
+          type: "transfer",
+          budgetBucket: "savings",
+        }),
+        transactionFixture({
+          id: "a0000000-0000-4000-8000-000000000004",
+          name: "Mercado sem marcação",
+          type: "expense",
+          budgetBucket: null,
+        }),
+        transactionFixture({
+          id: "a0000000-0000-4000-8000-000000000005",
+          name: "Salário",
+          type: "income",
+          budgetBucket: null,
+        }),
+      ],
+      listRecurringRulesForPeriod: async () => [],
+      listTransactionSplitsForUser: async () => [],
+      listRecurringSplitsForUser: async () => [],
+      listRecurringOccurrencesForUser: async () => [],
+      listTransactionIdsWithAttachmentsForUser: async () => [],
+    },
+    {
+      get(target, key) {
+        if (key in target) return target[key as keyof typeof target];
+        return async () => {
+          throw new Error(`Unexpected dependency: ${String(key)}`);
+        };
+      },
+    },
+  ) as unknown as TransactionsServiceDependencies;
+  const service = createTransactionsService(dependencies, {
+    cleanupOrphans: async () => ({ deletedCount: 0 }),
+  });
+
+  const needs = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({ period: "2026-09", budgetBucket: "needs" }),
+  );
+  assert.deepEqual(
+    needs.items.map((item) => item.name),
+    ["Aluguel"],
+  );
+
+  const savings = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({ period: "2026-09", budgetBucket: "savings" }),
+  );
+  assert.deepEqual(
+    savings.items.map((item) => item.name),
+    ["Aporte"],
+  );
+
+  const unclassified = await service.listTransactions(
+    userId,
+    ListTransactionsQuerySchema.parse({ period: "2026-09", budgetBucket: "unclassified" }),
+  );
+  assert.deepEqual(
+    unclassified.items.map((item) => item.name),
+    ["Mercado sem marcação"],
+  );
+});
+
 test("transaction exports preserve filters and ordering across all pages for the authenticated owner", async () => {
   const dependencies = new Proxy(
     {
@@ -3712,6 +3795,7 @@ test("copying an installment purchase creates an independent series with conserv
       ...f.source,
       ...record,
       tagIds: record.tagIds ?? [],
+      budgetBucket: record.budgetBucket ?? null,
       plannedAmount: record.amount,
       settledAmount: null,
       settledDate: null,
@@ -3838,6 +3922,7 @@ for (const selectedAmount of ["-33.34", "-33.33"]) {
         ...f.source,
         ...record,
         tagIds: record.tagIds ?? [],
+        budgetBucket: record.budgetBucket ?? null,
         plannedAmount: record.amount,
         settledAmount: null,
         settledDate: null,
@@ -3902,6 +3987,7 @@ function bulkTarget(id: string, patch: Record<string, unknown> = {}) {
     isSettled: false,
     refundedAmount: "0",
     tagIds: [],
+    belongsToAdmin: true,
     ...patch,
   };
 }
@@ -4064,6 +4150,40 @@ test("bulk renaming applies individual names only to editable transactions", asy
   );
 });
 
+test("bulk budget bucket classification enforces admin-only ownership", async () => {
+  const updated: unknown[] = [];
+  const { service } = createBulkService({
+    listBulkTransactionTargetsForUser: async (ids: string[]) => ids.map((id) => bulkTarget(id)),
+    updateTransactionsBudgetBucketForUser: async (
+      ids: string[],
+      owner: string,
+      bucket: string | null,
+    ) => {
+      updated.push({ ids, owner, bucket });
+      return ids;
+    },
+  });
+
+  await service.classifyTransactionsBudgetBucket(
+    { ids: [transactionId], budgetBucket: "needs" },
+    userId,
+  );
+  assert.deepEqual(updated, [{ ids: [transactionId], owner: userId, bucket: "needs" }]);
+
+  const { service: externalOnly } = createBulkService({
+    listBulkTransactionTargetsForUser: async () => [
+      bulkTarget(transactionId, { belongsToAdmin: false }),
+    ],
+  });
+  await assert.rejects(
+    externalOnly.classifyTransactionsBudgetBucket(
+      { ids: [transactionId], budgetBucket: "needs" },
+      userId,
+    ),
+    { code: "BULK_ACTION_UNSUPPORTED" },
+  );
+});
+
 test("bulk HTTP contract validates operation-specific payloads", async () => {
   const { service } = createBulkService({});
   const route = createTransactionsRoute(service);
@@ -4174,4 +4294,171 @@ test("transaction entries merge both transfer legs while internal listings keep 
     destinationOnly.items.map((item) => [item.amount, item.transferLeg]),
     [[100, "destination"]],
   );
+});
+
+test("projects pending debt agreement down payment and installments in transactions and payables, excluding account statement", async () => {
+  const debtId = "c0000000-0000-4000-8000-00000000000c";
+  const recordedDebtId = "d0000000-0000-4000-8000-00000000000d";
+  const categoryId = "60000000-0000-4000-8000-000000000006";
+  const systemPaymentsCategoryId = "60000000-0000-4000-8000-000000000099";
+  const accountId = "50000000-0000-4000-8000-000000000005";
+  const recordedQueryRanges: Array<{ startDueDate?: string; endDueDate?: string } | undefined> = [];
+
+  const dependencies = new Proxy(
+    {
+      listTransactionsByPeriod: async () => [],
+      listTransactionsByDueDateRange: async () => [],
+      listAccountStatementTransactionsForUser: async () => [],
+      listSettledRecurringBoletoOccurrencesByPaymentDateForUser: async () => [],
+      listRecurringRulesForPeriod: async () => [],
+      listTransactionSplitsForUser: async () => [],
+      listRecurringSplitsForUser: async () => [],
+      listRecurringOccurrencesForUser: async () => [],
+      listTransactionIdsWithAttachmentsForUser: async () => [],
+      listCategoryFamilyIdsForUser: async (ids: string[]) => ids,
+      findAdminPersonByUserId: async () => ({
+        id: firstPersonId,
+        name: "Felipe",
+        avatarUrl: null,
+        role: "admin",
+        status: "active",
+      }),
+      findSystemCategoryByNameForUser: async () => ({
+        id: systemPaymentsCategoryId,
+        name: "Pagamentos",
+        icon: "receipt",
+        type: "expense",
+      }),
+    },
+    {
+      get(target, property) {
+        if (property in target) return target[property as keyof typeof target];
+        return async () => {
+          throw new Error(`Unexpected dependency call: ${String(property)}`);
+        };
+      },
+    },
+  ) as unknown as TransactionsServiceDependencies;
+
+  const service = createTransactionsService(
+    dependencies,
+    {
+      async cleanupOrphans() {
+        return { deletedCount: 0 };
+      },
+    },
+    undefined,
+    {
+      async listPending(_ownerUserId, options) {
+        recordedQueryRanges.push(options);
+        return [
+          {
+            debtId,
+            debtName: "Acordo Cartão",
+            debtNote: "Renegociação 1+2",
+            debtCreatedAt: new Date("2026-06-01T00:00:00.000Z"),
+            debtUpdatedAt: new Date("2026-06-01T00:00:00.000Z"),
+            recordedAsExpense: false,
+            paymentCategoryId: categoryId,
+            paymentCategoryLabel: "Dívidas > Cartão",
+            paymentCategoryIcon: "credit-card",
+            installmentCount: 2,
+            number: 0,
+            amount: "1787.83",
+            dueDate: "2026-06-05",
+          },
+          {
+            debtId,
+            debtName: "Acordo Cartão",
+            debtNote: "Renegociação 1+2",
+            debtCreatedAt: new Date("2026-06-01T00:00:00.000Z"),
+            debtUpdatedAt: new Date("2026-06-01T00:00:00.000Z"),
+            recordedAsExpense: false,
+            paymentCategoryId: categoryId,
+            paymentCategoryLabel: "Dívidas > Cartão",
+            paymentCategoryIcon: "credit-card",
+            installmentCount: 2,
+            number: 1,
+            amount: "1739.75",
+            dueDate: "2026-06-20",
+          },
+          {
+            debtId: recordedDebtId,
+            debtName: "Fatura Parcelada",
+            debtNote: null,
+            debtCreatedAt: new Date("2026-06-01T00:00:00.000Z"),
+            debtUpdatedAt: new Date("2026-06-01T00:00:00.000Z"),
+            recordedAsExpense: true,
+            paymentCategoryId: null,
+            paymentCategoryLabel: null,
+            paymentCategoryIcon: null,
+            installmentCount: 3,
+            number: 1,
+            amount: "300.00",
+            dueDate: "2026-06-25",
+          },
+        ];
+      },
+    },
+  );
+
+  const regularListing = await service.listTransactionEntries(
+    userId,
+    ListTransactionsQuerySchema.parse({ period: "2026-06" }),
+  );
+  assert.equal(regularListing.total, 3);
+  const downPayment = regularListing.items.find((item) => item.name === "Entrada · Acordo Cartão");
+  const installmentOne = regularListing.items.find(
+    (item) => item.name === "Parcela 1/2 · Acordo Cartão",
+  );
+  const recordedItem = regularListing.items.find(
+    (item) => item.name === "Parcela 1/3 · Fatura Parcelada",
+  );
+  assert.ok(downPayment);
+  assert.equal(downPayment.recordId, null);
+  assert.equal(downPayment.origin, "debtPayment");
+  assert.equal(downPayment.condition, "single");
+  assert.equal(downPayment.currentInstallment, null);
+  assert.equal(downPayment.installmentCount, null);
+  assert.equal(downPayment.amount, -1787.83);
+  assert.equal(downPayment.isSettled, false);
+  assert.equal(downPayment.dueDate, "2026-06-05");
+  assert.equal(downPayment.categoryId, categoryId);
+
+  assert.ok(installmentOne);
+  assert.equal(installmentOne.condition, "installment");
+  assert.equal(installmentOne.currentInstallment, 1);
+  assert.equal(installmentOne.installmentCount, 2);
+  assert.equal(installmentOne.amount, -1739.75);
+
+  assert.ok(recordedItem);
+  assert.equal(recordedItem.origin, "recordedDebtPayment");
+  assert.equal(recordedItem.categoryId, systemPaymentsCategoryId);
+
+  const payablesListing = await service.listTransactionEntries(
+    userId,
+    ListTransactionsQuerySchema.parse({ period: "2026-06", payables: "true" }),
+  );
+  assert.equal(payablesListing.total, 3);
+
+  const categoryFiltered = await service.listTransactionEntries(
+    userId,
+    ListTransactionsQuerySchema.parse({ period: "2026-06", categoryIds: categoryId }),
+  );
+  assert.equal(categoryFiltered.total, 2);
+
+  const statementListing = await service.listTransactionEntries(
+    userId,
+    ListTransactionsQuerySchema.parse({
+      period: "2026-06",
+      view: "accountStatement",
+      accountIds: accountId,
+    }),
+  );
+  assert.equal(statementListing.total, 0);
+  assert.deepEqual(recordedQueryRanges, [
+    { startDueDate: "2026-06-01", endDueDate: "2026-06-30" },
+    { startDueDate: "2026-06-01", endDueDate: "2026-06-30" },
+    { startDueDate: "2026-06-01", endDueDate: "2026-06-30" },
+  ]);
 });

@@ -1,10 +1,15 @@
+import type { AccountOutput } from "@openmonetis/validators/accounts";
+import type { CategoryOutput } from "@openmonetis/validators/categories";
+import type { PersonOutput } from "@openmonetis/validators/people";
 import { ChevronDown } from "lucide-react";
 import { useId } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { BudgetBucketBadge } from "@/features/budget-rule/components/budget-bucket-badge";
 import { cn } from "@/lib/utils";
 import type { useTransactionForm } from "../useTransactionForm";
 import { TransactionAttachmentsField } from "./transaction-attachments-field";
+import { TransactionBudgetBucketField } from "./transaction-budget-bucket-field";
 import { FieldShell, FieldShellControl } from "./transaction-field-shell";
 import type { TransactionFormProps } from "./transaction-form.types";
 import {
@@ -14,6 +19,9 @@ import {
 import { TransactionTagsField } from "./transaction-tags-field";
 
 export function TransactionAdvancedFields({
+  accounts,
+  categories,
+  people,
   pendingFiles,
   setPendingFiles,
   isAdvancedOpen,
@@ -25,6 +33,9 @@ export function TransactionAdvancedFields({
   values,
   isSubmitting,
 }: {
+  accounts: AccountOutput[];
+  categories: CategoryOutput[];
+  people: PersonOutput[];
   pendingFiles: ReturnType<typeof useTransactionForm>["pendingFiles"];
   setPendingFiles: ReturnType<typeof useTransactionForm>["setPendingFiles"];
   isAdvancedOpen: ReturnType<typeof useTransactionForm>["isAdvancedOpen"];
@@ -37,20 +48,37 @@ export function TransactionAdvancedFields({
   isSubmitting: boolean;
 }) {
   const budgetId = useId();
+  const adminPersonId = people.find((person) => person.role === "admin")?.id;
+  const showBudgetRule =
+    values.type !== "income" &&
+    (values.type === "transfer" ||
+      !adminPersonId ||
+      values.personId === adminPersonId ||
+      values.splitShares.some((share) => share.personId === adminPersonId));
+
   return (
     <details
       className="group"
       onToggle={(event) => setIsAdvancedOpen(event.currentTarget.open)}
       open={isAdvancedOpen}
     >
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-muted-foreground text-sm transition-colors hover:text-foreground">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-muted-foreground text-sm transition-colors hover:text-foreground">
         <ChevronDown
           aria-hidden="true"
-          className="size-4 transition-transform group-open:rotate-180"
+          className="size-4 shrink-0 transition-transform group-open:rotate-180"
         />
-        {values.type === "expense"
-          ? "Orçamento, etiquetas, anotações e anexos"
-          : "Etiquetas, anotações e anexos"}
+        <span>
+          {showBudgetRule
+            ? values.type === "expense"
+              ? "Regra 50/30/20, orçamento, etiquetas, anotações e anexos"
+              : "Regra 50/30/20, etiquetas, anotações e anexos"
+            : values.type === "expense"
+              ? "Orçamento, etiquetas, anotações e anexos"
+              : "Etiquetas, anotações e anexos"}
+        </span>
+        {showBudgetRule && values.budgetBucket ? (
+          <BudgetBucketBadge bucket={values.budgetBucket} compact />
+        ) : null}
         {pendingFiles.length ? (
           <span className="rounded-full bg-brand/10 px-2 py-0.5 font-medium text-brand-strong text-xs">
             {pendingFiles.length} {pendingFiles.length === 1 ? "anexo" : "anexos"}
@@ -59,6 +87,14 @@ export function TransactionAdvancedFields({
       </summary>
 
       <div className="mt-4 grid gap-4">
+        <TransactionBudgetBucketField
+          accounts={accounts}
+          categories={categories}
+          disabled={isSubmitting}
+          form={form}
+          people={people}
+          values={values}
+        />
         {values.type === "expense" ? (
           <form.Field name="excludeFromBudget">
             {(field) => (

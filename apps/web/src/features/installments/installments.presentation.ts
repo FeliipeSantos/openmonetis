@@ -8,12 +8,18 @@ export type InstallmentsSearch = {
   /** Card filter applied to the list only; `all` keeps every payment method. */
   card: string;
   q: string;
+  /** Hides completed purchases from the list without changing the summary or chart. */
+  hideCompleted: boolean;
 };
 
 /** What the URL carries: values equal to the defaults are omitted to keep links short. */
 export type InstallmentsSearchParams = Partial<InstallmentsSearch>;
 
-const defaultInstallmentsSearch: InstallmentsSearch = { card: "all", q: "" };
+const defaultInstallmentsSearch: InstallmentsSearch = {
+  card: "all",
+  q: "",
+  hideCompleted: false,
+};
 const MAX_SEARCH_LENGTH = 160;
 
 /** Old links may still carry `period` or `status`; the report ignores both, so they are dropped. */
@@ -26,6 +32,7 @@ export function validateInstallmentsSearch(
         ? search.card
         : defaultInstallmentsSearch.card,
     q: typeof search.q === "string" ? search.q.slice(0, MAX_SEARCH_LENGTH) : "",
+    hideCompleted: search.hideCompleted === true || search.hideCompleted === "true",
   });
 }
 
@@ -34,6 +41,7 @@ export function resolveInstallmentsSearch(search: InstallmentsSearchParams): Ins
   return {
     card: search.card ?? defaultInstallmentsSearch.card,
     q: search.q ?? defaultInstallmentsSearch.q,
+    hideCompleted: search.hideCompleted ?? defaultInstallmentsSearch.hideCompleted,
   };
 }
 
@@ -41,6 +49,7 @@ export function compactInstallmentsSearch(search: InstallmentsSearch): Installme
   return {
     card: search.card === defaultInstallmentsSearch.card ? undefined : search.card,
     q: search.q || undefined,
+    hideCompleted: search.hideCompleted ? true : undefined,
   };
 }
 
@@ -91,10 +100,22 @@ export const payoffCheckboxClassName =
   "data-checked:border-teal data-checked:bg-teal data-checked:text-background data-indeterminate:border-teal data-indeterminate:bg-teal data-indeterminate:text-background";
 export const purchaseSimulationColor = "var(--info)";
 
-/** Parses the discount typed for a purchase payoff ("12,5" or "1250.00") into a number. */
+/** Parses the discount typed for a purchase payoff ("12,5", "1.250,00" or "1250.00") into a number. */
 export function parseDiscountInput(value: string) {
-  const parsed = Number(value.replace(",", "."));
-  return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) / 100 : 0;
+  const compact = value.trim().replace(/\s+/g, "");
+  if (!compact || /[eE]/.test(compact)) return 0;
+  let normalized: string;
+  if (compact.includes(",")) {
+    normalized = compact.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(?:\.\d{3})+$/.test(compact)) {
+    normalized = compact.replace(/\./g, "");
+  } else {
+    normalized = compact;
+  }
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 999_999_999.99) return 0;
+  const rounded = Math.round(parsed * 100) / 100;
+  return Number.isFinite(rounded) ? rounded : 0;
 }
 
 export function getPayoffSimulationErrorMessage(code: string | undefined) {
