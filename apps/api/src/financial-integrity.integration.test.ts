@@ -841,7 +841,8 @@ test("financial mutations preserve cents, occurrence history and ownership", {
             overview.warningCount,
             overview.unbudgetedCommittedAmount,
           ],
-          [500, 275, 50, 325, 175, 0, 1, 0],
+          // Fork: o resumo soma os limites de pai e subcategoria e o excedente de cada categoria.
+          [680, 275, 50, 325, 175, 20, 1, 0],
         );
         assert.deepEqual(overview.unbudgetedItems, []);
       },

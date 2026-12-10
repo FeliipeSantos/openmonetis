@@ -550,13 +550,14 @@ test("debts keep their original amount, move accounts when paid and undo newest 
           true,
         );
 
-        // Budgets project Debt A (rolling up from subcategory to parent) and exclude Debt B.
+        // Fork: os orçamentos do custom não projetam parcelas de acordo ainda não pagas
+        // (ver docs/fork-customizations.md); a parcela entra no orçamento quando é paga.
         const budgetBefore = await api.data<BudgetOverviewOutput>(
           await api.request("/budgets?period=2025-06", owner),
         );
         assert.equal(budgetBefore.actualSpentAmount, 0);
-        assert.equal(budgetBefore.projectedAmount, 1787.83);
-        assert.equal(budgetBefore.committedAmount, 1787.83);
+        assert.equal(budgetBefore.projectedAmount, 0);
+        assert.equal(budgetBefore.committedAmount, 0);
 
         // Financial distribution includes Debt A only in forecast mode, never Debt B.
         const distActualBefore = await api.data<FinancialDistributionOutput>(
