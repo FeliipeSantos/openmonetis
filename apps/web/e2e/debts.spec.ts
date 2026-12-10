@@ -195,8 +195,16 @@ test("an agreement with down payment can edit unpaid installments and be paid fr
 
   // Confirm the down payment appears in Dashboard Bills and can be paid there.
   await page.goto(`/dashboard?period=${period}`);
-  await expect(page.getByText("Entrada · Acordo · Banco Alfa")).toBeVisible();
-  const billRow = page.locator("li").filter({ hasText: "Entrada · Acordo · Banco Alfa" }).first();
+  await expect(page.getByText("Entrada · Acordo · Banco Alfa").first()).toBeVisible();
+  // O painel "Precisa de atenção" também lista a entrada quando ela vence em poucos dias;
+  // a linha com o botão de pagamento é a do widget de contas.
+  const billRow = page
+    .locator("li")
+    .filter({
+      hasText: "Entrada · Acordo · Banco Alfa",
+      has: page.getByRole("button", { name: "Registrar pagamento" }),
+    })
+    .first();
   await billRow.getByRole("button", { name: "Registrar pagamento" }).click();
   const payDialog = page.getByRole("dialog");
   await expect(payDialog).toContainText("R$ 1.787,83");

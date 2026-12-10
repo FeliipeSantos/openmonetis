@@ -41,7 +41,8 @@ test("budget rule classifies items, propagates installments, customizes targets 
     (category) => category.name === "Moradia" && category.type === "expense",
   )?.id;
   const leisureCategoryId = categories.find(
-    (category) => category.name === "Lazer" && category.type === "expense",
+    // Fork: as categorias padrão do custom usam "Lazer e Entretenimento".
+    (category) => category.name === "Lazer e Entretenimento" && category.type === "expense",
   )?.id;
 
   const checking = await data<{ id: string }>("/accounts", {
