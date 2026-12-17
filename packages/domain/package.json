@@ -1,10 +1,11 @@
 {
   "name": "@openmonetis/domain",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "private": true,
   "type": "module",
   "exports": {
     "./accounts": "./src/accounts.ts",
+    "./attention": "./src/attention.ts",
     "./calendar": "./src/calendar.ts",
     "./cards": "./src/cards.ts",
     "./debts": "./src/debts.ts",
@@ -37,6 +38,8 @@
     "./inbox": "./src/inbox.ts",
     "./inbox-rules": "./src/inbox-rules.ts",
     "./device-tokens": "./src/device-tokens.ts",
+    "./mobile-pairing": "./src/mobile-pairing.ts",
+    "./idempotency": "./src/idempotency.ts",
     "./tags": "./src/tags.ts",
     "./recurring-transactions": "./src/recurring-transactions.ts",
     "./reconciliation": "./src/reconciliation.ts",

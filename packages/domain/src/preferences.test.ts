@@ -10,6 +10,9 @@ const stored: UserPreferencesRecord = {
   theme: "dark",
   lightPalette: "github",
   darkPalette: "nord",
+  dashboardAtmosphere: false,
+  amoledDark: true,
+  dashboardQuickActionsExpanded: false,
   hideValuesOnStart: true,
   defaultPaymentMethod: "pix",
   defaultAccountId: "account",
@@ -27,6 +30,9 @@ test("missing preferences fall back to the defaults", () => {
   assert.deepEqual(normalizeUserPreferences(null), defaults);
   assert.deepEqual(normalizeUserPreferences({}), defaults);
   assert.equal(defaults.theme, "system");
+  assert.equal(defaults.dashboardAtmosphere, true);
+  assert.equal(defaults.amoledDark, false);
+  assert.equal(defaults.dashboardQuickActionsExpanded, true);
   assert.equal(defaults.defaultPaymentMethod, "credit_card");
   assert.equal(defaults.notificationDueSoonDays, 5);
   assert.equal(defaults.transactionsPageSize, 30);
@@ -52,6 +58,9 @@ test("each unknown stored value falls back to its own default, keeping the valid
 
   assert.deepEqual(result, {
     ...defaults,
+    dashboardAtmosphere: false,
+    amoledDark: true,
+    dashboardQuickActionsExpanded: false,
     hideValuesOnStart: true,
     defaultAccountId: "account",
     defaultCardId: "card",

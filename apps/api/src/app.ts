@@ -5,11 +5,16 @@ import { ok } from "@openmonetis/shared/api";
 import { ListTransactionsQuerySchema } from "@openmonetis/validators/transactions";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
-import { auth, authConfiguration } from "./auth";
+import { auth, authConfiguration, createMobileSession } from "./auth";
 import { requireAuth } from "./middlewares/auth";
 import { createRequireDeviceToken } from "./middlewares/device-auth";
 import { errorHandler, notFoundHandler } from "./middlewares/errors";
-import { createMutationRateLimit, privateCache, securityHeaders } from "./middlewares/security";
+import {
+  createMutationRateLimit,
+  privateCache,
+  resolveMutationRateLimitConfig,
+  securityHeaders,
+} from "./middlewares/security";
 import { accountsRepository, findAccountByIdForUser } from "./repositories/accounts.repository";
 import { aiChatsRepository } from "./repositories/ai-chats.repository";
 import { aiDataSharingRepository } from "./repositories/ai-data-sharing.repository";
@@ -41,10 +46,12 @@ import { establishmentsRepository } from "./repositories/establishments.reposito
 import { externalExpensesRepository } from "./repositories/external-expenses.repository";
 import { financialDistributionRepository } from "./repositories/financial-distribution.repository";
 import { goalsRepository } from "./repositories/goals.repository";
+import { idempotencyRepository } from "./repositories/idempotency.repository";
 import { inboxRepository } from "./repositories/inbox.repository";
 import { inboxRulesRepository } from "./repositories/inbox-rules.repository";
 import { installmentsRepository } from "./repositories/installments.repository";
 import { invoicesRepository } from "./repositories/invoices.repository";
+import { mobilePairingRepository } from "./repositories/mobile-pairing.repository";
 import { notesRepository } from "./repositories/notes.repository";
 import { notificationsRepository } from "./repositories/notifications.repository";
 import {
@@ -99,6 +106,7 @@ import { createInboxRulesRoute } from "./routes/inbox-rules";
 import { createInstallmentsRoute } from "./routes/installments";
 import { createInvoiceStatementsRoute } from "./routes/invoice-statements";
 import { createInvoicesRoute } from "./routes/invoices";
+import { createMobileAuthRoute, createMobilePairingRoute } from "./routes/mobile-pairing";
 import { createNotesRoute } from "./routes/notes";
 import { createNotificationsRoute } from "./routes/notifications";
 import { createPeopleRoute } from "./routes/people";
@@ -143,11 +151,13 @@ import {
 } from "./services/external-expenses.service";
 import { createFinancialDistributionService } from "./services/financial-distribution.service";
 import { createGoalsService } from "./services/goals.service";
+import { createIdempotencyService } from "./services/idempotency.service";
 import { createInboxService } from "./services/inbox.service";
 import { createInboxRulesService } from "./services/inbox-rules.service";
 import { createInstallmentsService } from "./services/installments.service";
 import { createInvoiceStatementsService } from "./services/invoice-statements.service";
 import { createInvoicesService } from "./services/invoices.service";
+import { createMobilePairingService } from "./services/mobile-pairing.service";
 import { createNotesService } from "./services/notes.service";
 import { createNotificationsService } from "./services/notifications.service";
 import { createPeopleService } from "./services/people.service";
@@ -176,6 +186,12 @@ app.openAPIRegistry.registerComponent("securitySchemes", "deviceBearer", {
   scheme: "bearer",
   bearerFormat: "OpenMonetis device token",
   description: "Revocable credential created by an authenticated OpenMonetis web session.",
+});
+app.openAPIRegistry.registerComponent("securitySchemes", "sessionBearer", {
+  type: "http",
+  scheme: "bearer",
+  bearerFormat: "Better Auth signed session token",
+  description: "Revocable Better Auth session token for native mobile clients.",
 });
 app.openAPIRegistry.registerComponent("securitySchemes", "sessionCookie", {
   type: "apiKey",
@@ -272,7 +288,10 @@ const transactionsService = createTransactionsService(
       listDebtAgreementInstallmentsForUser(userId, { ...options, pendingOnly: true }),
   },
 );
-const transactionsRoute = createTransactionsRoute(transactionsService);
+const idempotencyService = createIdempotencyService(idempotencyRepository);
+const transactionsRoute = createTransactionsRoute(transactionsService, {
+  idempotency: idempotencyService,
+});
 const tagsRoute = createTagsRoute(
   createTagsService(tagsRepository, async (userId, period) => {
     const query = ListTransactionsQuerySchema.parse({ period, pageSize: 100 });
@@ -403,17 +422,25 @@ const deviceTokensService = createDeviceTokensService(deviceTokensRepository, {
 });
 const deviceTokensRoute = createDeviceTokensRoute(deviceTokensService);
 const companionDeviceRoute = createCompanionDeviceRoute();
+const mobilePairingService = createMobilePairingService(
+  mobilePairingRepository,
+  { createMobileSession },
+  { secret: deviceTokenSecret },
+);
+const mobilePairingRoute = createMobilePairingRoute(mobilePairingService);
+const mobileAuthRoute = createMobileAuthRoute(mobilePairingService);
 const inboxService = createInboxService(inboxRepository, {
   transactionCreator: transactionsService,
   rulesRepository: inboxRulesRepository,
 });
-const inboxRoute = createInboxRoute(inboxService);
+const inboxRoute = createInboxRoute(inboxService, { idempotency: idempotencyService });
 const dashboardService = createDashboardService(dashboardRepository, accountsService, {
   bills: billsService,
   budgets: budgetsService,
   inbox: inboxService,
   invoices: invoicesService,
   notes: notesService,
+  preferences: preferencesService,
 });
 const dashboardRoute = createDashboardRoute(dashboardService);
 const aiProvidersService = createAiProvidersService(aiProvidersRepository, aiServiceGateway);
@@ -497,6 +524,23 @@ if (corsOrigins.includes("*")) {
   throw new Error("CORS_ORIGIN cannot include wildcard origins when credentials are enabled");
 }
 
+const mutationRateLimitConfig = resolveMutationRateLimitConfig();
+if (!mutationRateLimitConfig.enabled) {
+  console.warn(
+    "[Security] API mutation rate limiting is disabled (API_RATE_LIMIT_ENABLED=false). Authentication rate limits remain active.",
+  );
+}
+
+function createApiMutationRateLimit(
+  options: Omit<Parameters<typeof createMutationRateLimit>[0], "enabled" | "multiplier">,
+) {
+  return createMutationRateLimit({
+    ...options,
+    enabled: mutationRateLimitConfig.enabled,
+    multiplier: mutationRateLimitConfig.multiplier,
+  });
+}
+
 app.use("*", securityHeaders);
 
 app.use(
@@ -528,7 +572,7 @@ app.use("/budget-rule", requireAuth);
 app.use("/budget-rule/*", requireAuth);
 app.use(
   "/budget-rule/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 60,
     key: (context) => `budget-rule:${context.get("userId")}`,
@@ -540,7 +584,7 @@ app.use("/goals", requireAuth);
 app.use("/goals/*", requireAuth);
 app.use(
   "/goals/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 60,
     key: (context) => `goals:${context.get("userId")}`,
@@ -552,7 +596,7 @@ app.use("/debts", requireAuth);
 app.use("/debts/*", requireAuth);
 app.use(
   "/debts/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 60,
     key: (context) => `debts:${context.get("userId")}`,
@@ -582,7 +626,7 @@ app.use("/person-reports/*", privateCache);
 app.use("/person-reports/*", requireAuth);
 app.use(
   "/person-reports/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 10 * 60_000,
     max: 10,
     // Emails sent and schedule changes have separate budgets, so editing the rules never uses up
@@ -601,7 +645,7 @@ app.use("/person-connections", requireAuth);
 app.use("/person-connections/*", requireAuth);
 app.use(
   "/person-connections/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 10,
     key: (context) => `connection:${context.get("userId")}`,
@@ -613,7 +657,7 @@ app.use("/external-expenses", requireAuth);
 app.use("/external-expenses/*", requireAuth);
 app.use(
   "/external-expenses",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 30,
     key: (context) => `external-expenses:${context.get("userId")}`,
@@ -621,7 +665,7 @@ app.use(
 );
 app.use(
   "/external-expenses/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 30,
     key: (context) => `external-expenses:${context.get("userId")}`,
@@ -643,7 +687,7 @@ app.use("/transactions", requireAuth);
 app.use("/transactions/*", requireAuth);
 app.use(
   "/transactions/bulk/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 30,
     key: (context) => `transactions-bulk:${context.get("userId")}`,
@@ -670,7 +714,7 @@ for (const path of [
 }
 app.use(
   "/ai-providers/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 10,
     key: (context) => `ai-providers:${context.get("userId")}`,
@@ -678,7 +722,7 @@ app.use(
 );
 app.use(
   "/ai-tools/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 10,
     key: (context) => `ai-tools:${context.get("userId")}`,
@@ -686,7 +730,7 @@ app.use(
 );
 app.use(
   "/ai-chats/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 30,
     key: (context) => `ai-chats:${context.get("userId")}`,
@@ -695,7 +739,7 @@ app.use(
 for (const path of ["/ai-data-sharing", "/ai-data-sharing/*"]) {
   app.use(
     path,
-    createMutationRateLimit({
+    createApiMutationRateLimit({
       windowMs: 60_000,
       max: 20,
       key: (context) => `ai-data-sharing:${context.get("userId")}`,
@@ -704,7 +748,7 @@ for (const path of ["/ai-data-sharing", "/ai-data-sharing/*"]) {
 }
 app.use(
   "/ai-diagnoses",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 3,
     key: (context) => `ai-diagnoses:${context.get("userId")}`,
@@ -712,7 +756,7 @@ app.use(
 );
 app.use(
   "/ai-diagnoses/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 20,
     key: (context) => `ai-diagnoses-changes:${context.get("userId")}`,
@@ -738,7 +782,7 @@ app.use("/settings", requireAuth);
 app.use("/settings/*", requireAuth);
 app.use(
   "/settings/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 5,
     key: (context) => `settings:${context.get("userId")}`,
@@ -749,7 +793,7 @@ for (const path of ["/due-date-rules", "/due-date-rules/*"]) {
   app.use(path, requireAuth);
   app.use(
     path,
-    createMutationRateLimit({
+    createApiMutationRateLimit({
       windowMs: 60_000,
       max: 30,
       key: (context) => `due-date-rules:${context.get("userId")}`,
@@ -766,7 +810,7 @@ app.use("/device-tokens", requireAuth);
 app.use("/device-tokens/*", requireAuth);
 app.use(
   "/device-tokens",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 5,
     key: (context) => `user:${context.get("userId")}`,
@@ -774,23 +818,62 @@ app.use(
 );
 app.use(
   "/device-tokens/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 5,
     key: (context) => `user:${context.get("userId")}`,
+  }),
+);
+app.use("/mobile-pairing", privateCache);
+app.use("/mobile-pairing/*", privateCache);
+app.use("/mobile-pairing", requireAuth);
+app.use("/mobile-pairing/*", requireAuth);
+app.use(
+  "/mobile-pairing",
+  createApiMutationRateLimit({
+    windowMs: 60_000,
+    max: 10,
+    key: (context) => `mobile-pairing:${context.get("userId")}`,
+  }),
+);
+app.use(
+  "/mobile-pairing/*",
+  createApiMutationRateLimit({
+    windowMs: 60_000,
+    max: 10,
+    key: (context) => `mobile-pairing:${context.get("userId")}`,
+  }),
+);
+app.use("/api/auth/mobile/*", privateCache);
+// Keep unauthenticated mobile pairing exchange rate-limited even when API_RATE_LIMIT_ENABLED=false.
+app.use(
+  "/api/auth/mobile/*",
+  createMutationRateLimit({
+    windowMs: 60_000,
+    max: 10,
+    key: (context) =>
+      `mobile-pair-exchange:${context.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "global"}`,
   }),
 );
 app.use("/inbox", privateCache);
 app.use("/inbox/*", privateCache);
 app.use("/inbox", requireAuth);
 app.use("/inbox/*", requireAuth);
+app.use(
+  "/inbox/confirm-suggested",
+  createApiMutationRateLimit({
+    windowMs: 60_000,
+    max: 30,
+    key: (context) => `inbox-confirm-suggested:${context.get("userId")}`,
+  }),
+);
 app.use("/inbox-rules", privateCache);
 app.use("/inbox-rules/*", privateCache);
 app.use("/inbox-rules", requireAuth);
 app.use("/inbox-rules/*", requireAuth);
 app.use(
   "/inbox-rules",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 30,
     key: (context) => `inbox-rules:${context.get("userId")}`,
@@ -798,7 +881,7 @@ app.use(
 );
 app.use(
   "/inbox-rules/*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 30,
     key: (context) => `inbox-rules:${context.get("userId")}`,
@@ -832,7 +915,7 @@ app.use(
 app.use("/api/auth/device/verify", requireDeviceToken);
 app.use(
   "/api/auth/device/verify",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 20,
     key: (context) => `device:${context.get("deviceTokenId")}`,
@@ -844,7 +927,7 @@ app.use("/api/inbox", requireDeviceToken);
 app.use("/api/inbox/*", requireDeviceToken);
 app.use(
   "/api/inbox",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 100,
     key: (context) => `device:${context.get("deviceTokenId")}`,
@@ -853,7 +936,7 @@ app.use(
 );
 app.use(
   "/api/inbox/batch",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 20,
     key: (context) => `device:${context.get("deviceTokenId")}`,
@@ -863,7 +946,7 @@ app.use(
 
 app.use(
   "*",
-  createMutationRateLimit({
+  createApiMutationRateLimit({
     windowMs: 60_000,
     max: 120,
     key: (context) => {
@@ -876,16 +959,42 @@ app.use(
 app.use("/api/auth/*", async (context, next) => {
   if (
     context.req.path.startsWith("/api/auth/device/") ||
+    context.req.path.startsWith("/api/auth/mobile/") ||
     !["GET", "POST"].includes(context.req.method)
   ) {
     await next();
     return;
   }
-  return auth.handler(context.req.raw);
+  const response = await auth.handler(context.req.raw);
+  const isBrowserRequest = Boolean(
+    context.req.header("origin") ||
+      context.req.header("sec-fetch-site") ||
+      context.req.header("sec-fetch-mode") ||
+      context.req.header("sec-fetch-dest"),
+  );
+  if (!isBrowserRequest || !response.headers.has("set-auth-token")) {
+    return response;
+  }
+  // Keep browser sessions strictly HttpOnly by stripping the bearer header from browser responses.
+  const headers = new Headers(response.headers);
+  headers.delete("set-auth-token");
+  const exposed = headers
+    .get("access-control-expose-headers")
+    ?.split(",")
+    .map((header) => header.trim())
+    .filter((header) => header && header.toLowerCase() !== "set-auth-token");
+  if (exposed?.length) headers.set("access-control-expose-headers", exposed.join(", "));
+  else headers.delete("access-control-expose-headers");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 });
 
 app.route("/auth-config", createAuthConfigRoute(createAuthConfigService(authConfiguration)));
 app.route("/api/auth/device", companionDeviceRoute);
+app.route("/api/auth/mobile", mobileAuthRoute);
 app.route("/accounts", accountsRoute);
 app.route("/cards", cardsRoute);
 app.route("/budgets", budgetsRoute);
@@ -931,6 +1040,7 @@ app.route("/settings", settingsRoute);
 app.route("/preferences", preferencesRoute);
 app.route("/due-date-rules", dueDateRulesRoute);
 app.route("/device-tokens", deviceTokensRoute);
+app.route("/mobile-pairing", mobilePairingRoute);
 app.route("/inbox", inboxRoute);
 app.route("/inbox-rules", inboxRulesRoute);
 app.route("/notifications", notificationsRoute);
@@ -1002,11 +1112,15 @@ app.doc("/openapi.json", {
   },
   servers: [
     {
+      url: "/api/v1",
+      description: "Versioned public OpenMonetis API",
+    },
+    {
       url: "/api-proxy",
-      description: "Same-origin OpenMonetis API proxy",
+      description: "Same-origin OpenMonetis web API proxy",
     },
   ],
-  security: [{ secureSessionCookie: [] }, { sessionCookie: [] }],
+  security: [{ sessionBearer: [] }, { secureSessionCookie: [] }, { sessionCookie: [] }],
 });
 
 app.onError(errorHandler);

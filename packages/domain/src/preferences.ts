@@ -78,6 +78,12 @@ export type UserPreferences = {
   theme: ApplicationTheme;
   lightPalette: LightPalette;
   darkPalette: DarkPalette;
+  /** Paints the theme's colour wash behind the top of the dashboard. */
+  dashboardAtmosphere: boolean;
+  /** In dark mode, turns the canvas pure black and the surfaces near-black, for OLED screens. */
+  amoledDark: boolean;
+  /** Shows the dashboard quick actions open (the default); folded, they become a single button. */
+  dashboardQuickActionsExpanded: boolean;
   hideValuesOnStart: boolean;
   defaultPaymentMethod: PaymentMethod;
   defaultAccountId: string | null;
@@ -92,6 +98,9 @@ export type UserPreferencesRecord = {
   theme: string;
   lightPalette: string;
   darkPalette: string;
+  dashboardAtmosphere: boolean;
+  amoledDark: boolean;
+  dashboardQuickActionsExpanded: boolean;
   hideValuesOnStart: boolean;
   defaultPaymentMethod: string;
   defaultAccountId: string | null;
@@ -116,6 +125,9 @@ export function createDefaultUserPreferences(): UserPreferences {
     theme: "system",
     lightPalette: "openmonetis",
     darkPalette: "openmonetis",
+    dashboardAtmosphere: true,
+    amoledDark: false,
+    dashboardQuickActionsExpanded: true,
     hideValuesOnStart: false,
     defaultPaymentMethod: "credit_card",
     defaultAccountId: null,
@@ -143,6 +155,16 @@ export function normalizeUserPreferences(
     darkPalette: darkPaletteSet.has(preferences.darkPalette ?? "")
       ? (preferences.darkPalette as DarkPalette)
       : defaults.darkPalette,
+    dashboardAtmosphere:
+      typeof preferences.dashboardAtmosphere === "boolean"
+        ? preferences.dashboardAtmosphere
+        : defaults.dashboardAtmosphere,
+    amoledDark:
+      typeof preferences.amoledDark === "boolean" ? preferences.amoledDark : defaults.amoledDark,
+    dashboardQuickActionsExpanded:
+      typeof preferences.dashboardQuickActionsExpanded === "boolean"
+        ? preferences.dashboardQuickActionsExpanded
+        : defaults.dashboardQuickActionsExpanded,
     hideValuesOnStart:
       typeof preferences.hideValuesOnStart === "boolean"
         ? preferences.hideValuesOnStart

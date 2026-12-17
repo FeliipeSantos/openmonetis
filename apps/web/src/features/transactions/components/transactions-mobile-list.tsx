@@ -34,11 +34,14 @@ import { EstablishmentLogo } from "@/features/establishments/components/establis
 import { TransactionTags } from "@/features/tags/components/transaction-tags";
 import { cn } from "@/lib/utils";
 import {
+  canSettleBySwipe,
   formatCompactDate,
+  getSwipeSettleLabel,
   getTransactionListingDate,
   getTransactionSettlementShortLabel,
   shouldShowPositiveSign,
 } from "../transactions.presentation";
+import { useSwipeToSettle } from "../useSwipeToSettle";
 import { useTransactionSelection } from "../useTransactionSelection";
 import { TransactionBulkActionDock } from "./transaction-bulk-action-dock";
 import { CardInvoiceTotalItem } from "./transaction-card-invoice-total";
@@ -73,6 +76,13 @@ type TransactionsMobileListProps = {
   totalItems: number;
   onView: (transaction: TransactionOutput) => void;
   onPageChange: (page: number) => void;
+  /** Opens the settlement flow for a swiped row, the same as the status button on desktop. */
+  onSettle?: (ids: string[], isSettled: boolean) => void;
+  onSettleRecurringOccurrence?: (
+    recurringRuleId: string,
+    purchaseDate: string,
+    isSettled: boolean,
+  ) => void;
 };
 
 type MobileListEntry =
@@ -248,6 +258,8 @@ export function TransactionsMobileList(props: TransactionsMobileListProps) {
 function MobileTransactionRow({
   accountStatement,
   transaction,
+  onSettle,
+  onSettleRecurringOccurrence,
   onView,
   selectionMode,
   selected,
@@ -286,15 +298,42 @@ function MobileTransactionRow({
     transaction.accountLogo ??
     transaction.sourceAccountLogo ??
     transaction.destinationAccountLogo;
+  const canSwipe =
+    !selectionMode &&
+    Boolean(onSettle && onSettleRecurringOccurrence) &&
+    canSettleBySwipe(transaction);
+  const swipe = useSwipeToSettle({
+    enabled: canSwipe,
+    onSettle: () => {
+      if (transaction.recordId) onSettle?.([transaction.recordId], true);
+      else if (transaction.recurringRuleId)
+        onSettleRecurringOccurrence?.(transaction.recurringRuleId, transaction.purchaseDate, true);
+    },
+  });
 
   return (
     <li
+      {...swipe.rowProps}
       className={cn(
         "relative flex min-h-16 items-center gap-3 px-3 py-2.5 not-first:before:absolute not-first:before:top-0 not-first:before:right-3 not-first:before:left-16 not-first:before:h-px not-first:before:bg-border/70 transition-colors duration-(--duration-fast) has-[>div>button:active:not(:disabled)]:bg-(--pressed) has-[>div>button:active]:duration-0",
         isInvoicePayment && "bg-success/5",
         selected && "bg-brand/5",
+        canSwipe && "touch-pan-y overflow-hidden",
       )}
     >
+      {canSwipe ? (
+        // Uncovered as the row slides right; the check grows once the swipe is armed.
+        <span
+          aria-hidden="true"
+          className="group/reveal absolute inset-y-0 left-0 flex w-0 items-center overflow-hidden bg-success text-background"
+          ref={swipe.revealRef}
+        >
+          <span className="flex shrink-0 items-center gap-1.5 pl-4 font-medium text-sm">
+            <CircleCheck className="size-5 transition-[scale] duration-150 ease-out group-data-[armed=true]/reveal:scale-115" />
+            {getSwipeSettleLabel(transaction)}
+          </span>
+        </span>
+      ) : null}
       {selectionMode ? (
         <Checkbox
           aria-label={

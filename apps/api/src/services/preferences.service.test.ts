@@ -75,6 +75,30 @@ test("saving a palette for each mode keeps both across preference updates", asyn
   assert.equal(updated.darkPalette, "nord");
 });
 
+test("turning off the dashboard wash keeps it off across preference updates", async () => {
+  const { service } = setup();
+  const saved = await service.update({ dashboardAtmosphere: false }, "user-a");
+  assert.equal(saved.dashboardAtmosphere, false);
+  const updated = await service.update({ lightPalette: "github" }, "user-a");
+  assert.equal(updated.dashboardAtmosphere, false);
+});
+
+test("the AMOLED black stays on across preference updates", async () => {
+  const { service } = setup();
+  const saved = await service.update({ amoledDark: true }, "user-a");
+  assert.equal(saved.amoledDark, true);
+  const updated = await service.update({ darkPalette: "nord" }, "user-a");
+  assert.equal(updated.amoledDark, true);
+});
+
+test("folded dashboard quick actions stay folded across preference updates", async () => {
+  const { service } = setup();
+  const saved = await service.update({ dashboardQuickActionsExpanded: false }, "user-a");
+  assert.equal(saved.dashboardQuickActionsExpanded, false);
+  const updated = await service.update({ hideValuesOnStart: true }, "user-a");
+  assert.equal(updated.dashboardQuickActionsExpanded, false);
+});
+
 test("a palette unknown in its mode falls back to the OpenMonetis palette", async () => {
   const { service } = setup();
   const saved = await service.update(

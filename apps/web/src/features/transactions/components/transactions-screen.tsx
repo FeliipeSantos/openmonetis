@@ -513,6 +513,8 @@ export function TransactionsScreen({
             }
             currentPage={Math.min(page, pageCount)}
             onPageChange={setPage}
+            onSettle={onSettleTransactions}
+            onSettleRecurringOccurrence={onSettleRecurringOccurrence}
             onView={setViewingTransaction}
             pageCount={pageCount}
             totalItems={totalItems}

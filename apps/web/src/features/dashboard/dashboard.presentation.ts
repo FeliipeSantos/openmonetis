@@ -7,6 +7,7 @@ import {
 import {
   formatDateInBrazil,
   getCurrentHourInBrazil,
+  getCurrentPeriodInBrazil,
   periodToSafeInstant,
 } from "@openmonetis/shared/date-time";
 import type { DashboardAttentionItemOutput } from "@openmonetis/validators/dashboard";
@@ -41,7 +42,7 @@ export function formatMetricChangePercent(percent: number) {
 export function formatProjectedMetricHelp(period: string) {
   const formattedPeriod = formatDashboardPeriod(period).toLocaleLowerCase("pt-BR");
 
-  return `Saldo das contas consideradas, incluindo somente entradas e saídas ainda pendentes até o fim de ${formattedPeriod}.`;
+  return `Saldo das contas consideradas, incluindo somente entradas e saídas ainda pendentes até o fim de ${formattedPeriod}. Transferências para contas fora do saldo reduzem este valor, e resgates delas o aumentam.`;
 }
 
 export function getAccountBalanceShare(balance: number, totalMagnitude: number) {
@@ -301,4 +302,13 @@ export function computeDashboardSectionLayout<T extends { id: string; wide?: boo
     });
   }
   return result;
+}
+
+/** A past month (already closed) whose income beat its expenses. */
+export function isMonthClosedInTheBlack(
+  period: string,
+  balance: number,
+  currentPeriod = getCurrentPeriodInBrazil(),
+) {
+  return period < currentPeriod && balance > 0;
 }

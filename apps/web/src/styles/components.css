@@ -3,8 +3,11 @@
 }
 
 /*
- * Primary action: coral fill with a soft light falling from the top edge. The light is the only
- * effect — it brightens on hover and goes out on press, while the fill itself settles darker.
+ * Primary action: a raised, glossy coral button. A faint rim outlines the fill, a light falls from the
+ * top edge, a white hairline catches the top bevel and a short shadow lifts it off the surface. The
+ * rim is black at low alpha over the fill, so it reads as a slightly deeper coral on any theme. The
+ * light brightens on hover and goes out on press, while the fill itself settles darker. The focus
+ * ring is redrawn here because this rule's `box-shadow` sits outside Tailwind's utilities layer.
  */
 @property --primary-action-light {
   syntax: "<percentage>";
@@ -13,23 +16,34 @@
 }
 
 .primary-action {
-  --primary-action-light: 16%;
-  border-color: transparent;
+  --primary-action-light: 26%;
+  --primary-action-bevel:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.42), inset 0 -1px 0 0 rgb(0 0 0 / 0.06);
+  --primary-action-lift:
+    0 1px 2px 0 rgb(0 0 0 / 0.08),
+    0 2px 6px -2px color-mix(in oklch, var(--primary) 45%, transparent);
+  border-color: rgb(0 0 0 / 0.08);
   background-color: var(--primary);
-  background-image: radial-gradient(
-    120% 150% at 50% -20%,
+  background-image: linear-gradient(
+    to bottom,
     color-mix(in srgb, white var(--primary-action-light), transparent),
-    transparent 70%
+    transparent 75%
   );
   background-clip: border-box;
-  box-shadow: none;
-  transition-property: color, background-color, scale, --primary-action-light;
+  box-shadow: var(--primary-action-bevel), var(--primary-action-lift);
+  transition-property: color, background-color, box-shadow, scale, --primary-action-light;
   transition-duration: var(--duration-base);
+}
+
+.primary-action:focus-visible {
+  box-shadow:
+    var(--primary-action-bevel),
+    0 0 0 3px var(--ring);
 }
 
 @media (hover: hover) {
   .primary-action:hover:not(:disabled) {
-    --primary-action-light: 34%;
+    --primary-action-light: 40%;
   }
 }
 
@@ -37,11 +51,13 @@
 .primary-action[data-popup-open] {
   --primary-action-light: 0%;
   background-color: color-mix(in oklch, var(--primary) 90%, var(--foreground));
+  box-shadow: inset 0 1px 2px 0 rgb(0 0 0 / 0.14);
   transition-duration: var(--duration-press);
 }
 
 .primary-action:disabled {
   --primary-action-light: 0%;
+  box-shadow: none;
 }
 
 /*
@@ -53,6 +69,13 @@
   border-width: 1px;
   border-radius: var(--radius-cards);
   box-shadow: none;
+}
+
+/* The hairline colour sits in the base layer, so `border-*` utilities still win. */
+@layer base {
+  [data-slot="card"] {
+    border-color: var(--card-border);
+  }
 }
 
 [data-slot="card-title"],
@@ -120,8 +143,24 @@
 }
 
 :where(:root:not([data-palette]), [data-palette="openmonetis-light"])
-  [data-mobile-month-navigation] {
+  :is([data-mobile-month-navigation], [data-dashboard-quick-actions]) {
   --material: color-mix(in srgb, var(--card) 82%, transparent);
+}
+
+.dark :is([data-mobile-month-navigation], [data-dashboard-quick-actions]) {
+  --material: color-mix(in srgb, var(--card) 84%, transparent);
+}
+
+/*
+ * Quick action discs mix their tone into the card, not into transparency: over the translucent
+ * bar a transparent tint would pick up the hero colour behind it and turn muddy.
+ */
+.quick-action-chip {
+  background-color: color-mix(in oklch, var(--chip-tone) 18%, var(--card));
+}
+
+.group\/quick-action:hover .quick-action-chip {
+  background-color: color-mix(in oklch, var(--chip-tone) 28%, var(--card));
 }
 
 :where(:root:not([data-palette]), [data-palette="openmonetis-light"])
@@ -157,22 +196,131 @@
   top: 0;
   right: 0;
   left: 0;
-  height: min(46rem, 70svh);
-  background: radial-gradient(
-    ellipse 52% 60% at 50% 20%,
-    color-mix(in srgb, var(--primary) 4%, transparent),
-    transparent 72%
+  overflow: hidden;
+  contain: layout paint;
+  height: calc(var(--navbar-height) + var(--safe-top) + 22rem);
+  /* Solid brand behind the navbar, then a quick fade: the pale middle of a long, thin wash reads
+     as salmon over the sand, so the colour keeps its saturation and simply leaves sooner. Solid
+     under the navbar keeps `--brand-foreground` text legible on every palette. */
+  --atmosphere-solid: calc(var(--navbar-height) + var(--safe-top));
+  background: linear-gradient(
+    to bottom,
+    var(--brand) 0,
+    var(--brand) calc(var(--atmosphere-solid) - 1rem),
+    color-mix(in oklch, var(--brand) 60%, transparent) calc(var(--atmosphere-solid) + 4rem),
+    color-mix(in oklch, var(--brand) 22%, transparent) calc(var(--atmosphere-solid) + 10rem),
+    color-mix(in oklch, var(--brand) 7%, transparent) calc(var(--atmosphere-solid) + 15rem),
+    transparent calc(var(--atmosphere-solid) + 19rem)
   );
-  mask-image: linear-gradient(to bottom, black 0%, black 44%, transparent 100%);
   pointer-events: none;
 }
 
+/*
+ * Soft stippled grain: only the brightest noise pixels survive, as light specks blended with
+ * `soft-light`, so each one reads as a slightly paler tint of the colour underneath (every
+ * palette, no hue of its own) and fades out with the wash.
+ */
+.dashboard-atmosphere::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='3.2' intercept='-1.5'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+  opacity: var(--atmosphere-grain, 0.45);
+  mix-blend-mode: soft-light;
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 38%, transparent 90%);
+  mask-image: linear-gradient(to bottom, black 0%, black 38%, transparent 90%);
+  pointer-events: none;
+}
+
+@media (min-width: 48rem) {
+  .dashboard-atmosphere {
+    height: calc(var(--navbar-height) + var(--safe-top) + 21rem);
+  }
+}
+
+/*
+ * Dark mode uses a nocturnal blue atmosphere instead of a warm brand wash (warm hues turn muddy
+ * brown at low luminance). Every dark palette derives its tint from `--info`, while OpenMonetis
+ * dark uses its deeper `--palette-blue` so the midnight blue stays rich with clean contrast.
+ */
 .dark .dashboard-atmosphere {
-  background: radial-gradient(
-    ellipse 52% 60% at 50% 20%,
-    color-mix(in srgb, var(--primary) 5%, transparent),
-    transparent 72%
-  );
+  --atmosphere-tint: var(--info);
+  --atmosphere-grain: 0.14;
+  --atmosphere-glow: 11%;
+  --atmosphere-top: 12%;
+  --atmosphere-mid: 7%;
+  --atmosphere-low: 2%;
+  background:
+    radial-gradient(
+      ellipse 72% 62% at 50% -20%,
+      color-mix(in oklch, var(--atmosphere-tint) var(--atmosphere-glow), transparent) 0%,
+      color-mix(in oklch, var(--atmosphere-tint) var(--atmosphere-low), transparent) 52%,
+      transparent 78%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--atmosphere-tint) var(--atmosphere-top), transparent) 0%,
+      color-mix(in oklch, var(--atmosphere-tint) var(--atmosphere-mid), transparent) 26%,
+      color-mix(in oklch, var(--atmosphere-tint) var(--atmosphere-low), transparent) 58%,
+      transparent 100%
+    );
+}
+
+.dark:is(:not([data-palette]), [data-palette="openmonetis-dark"]) .dashboard-atmosphere {
+  --atmosphere-tint: var(--palette-blue);
+  --atmosphere-glow: 16%;
+  --atmosphere-top: 22%;
+  --atmosphere-mid: 13%;
+  --atmosphere-low: 4%;
+}
+
+/* Turned off in Preferences > Appearance: the dashboard top keeps the plain page canvas. */
+:root[data-dashboard-atmosphere="off"] .dashboard-atmosphere {
+  display: none;
+}
+
+.app-navbar-hero {
+  background-color: transparent;
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root:not(.dark) .app-navbar-hero {
+  --foreground: var(--brand-foreground);
+  --muted-foreground: color-mix(in oklch, var(--brand-foreground) 92%, transparent);
+}
+
+/* Light palettes whose brand color is dark need an inverted logo over the transparent hero navbar. */
+:root:not(.dark):is(
+    [data-palette="catppuccin-light"],
+    [data-palette="flexoki-light"],
+    [data-palette="github-light"],
+    [data-palette="githubHighContrast-light"],
+    [data-palette="githubColorblind-light"],
+    [data-palette="githubLegacy-light"],
+    [data-palette="tokyoNight-light"]
+  )
+  .app-navbar-hero
+  :is([data-brand-mark], [data-brand-wordmark]) {
+  filter: brightness(0) invert(1);
+}
+
+:root:not(.dark) .app-navbar-hero ::selection {
+  background-color: var(--brand-foreground);
+  color: var(--brand);
+}
+
+/* The greeting sits where the wash is already fading, so it uses the page ink, a shade darker
+   than the usual muted grey to hold contrast over the tint. */
+.dashboard-hero-header {
+  --dashboard-hero-fg: var(--foreground);
+  --dashboard-hero-muted: color-mix(in oklch, var(--foreground) 74%, transparent);
+}
+
+.dark .dashboard-hero-header {
+  --dashboard-hero-muted: var(--muted-foreground);
 }
 
 @media (max-width: 47.999rem) {
@@ -198,7 +346,6 @@
   }
 }
 
-[data-slot="table-row"][data-state="selected"] > [data-slot="table-cell"]:first-child,
 [data-slot="table-row"]:has([aria-expanded="true"]) > [data-slot="table-cell"]:first-child {
   border-left-color: var(--primary);
 }

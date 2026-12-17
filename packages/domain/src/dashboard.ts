@@ -1,3 +1,13 @@
+import {
+  type AttentionSeverity,
+  attentionSeverities,
+  compareAttentionPriority,
+  getBudgetAttentionAmount,
+  getBudgetAttentionSeverity,
+  getDaysUntilDue,
+  getDueAttentionSeverity,
+  resolveAttentionDueStatus,
+} from "./attention";
 import { toCents } from "./money";
 import {
   calculateExpenseImpact,
@@ -433,7 +443,6 @@ function calculatePeriod(entries: DashboardMetricEntry[], period: string) {
   let incomeCents = 0;
   let grossExpenseCents = 0;
   let expenseReductionCents = 0;
-  let transferAdjustmentCents = 0;
 
   for (const entry of entries) {
     if (entry.period !== period) continue;
@@ -442,19 +451,16 @@ function calculatePeriod(entries: DashboardMetricEntry[], period: string) {
       entry.personRole !== "admin" ||
       settlesCountedSpending(entry.origin) ||
       entry.origin === "personSettlement" ||
-      entry.excludeFromBalance
+      entry.excludeFromBalance ||
+      // Transfers move money between the user's own accounts: they reach the projected balance,
+      // never the month's result, even when one side is excluded from the balance.
+      entry.type === "transfer" ||
+      entry.origin === "accountBalanceAdjustment"
     ) {
       continue;
     }
 
     const amountCents = toCents(entry.amount);
-
-    if (entry.type === "transfer") {
-      transferAdjustmentCents += amountCents;
-      continue;
-    }
-
-    if (entry.origin === "accountBalanceAdjustment") continue;
 
     if (isExpenseReduction(entry)) {
       expenseReductionCents += Math.abs(amountCents);
@@ -466,8 +472,7 @@ function calculatePeriod(entries: DashboardMetricEntry[], period: string) {
   }
 
   const expenseCents = Math.max(0, grossExpenseCents - expenseReductionCents);
-  const balanceCents =
-    incomeCents - grossExpenseCents + expenseReductionCents + transferAdjustmentCents;
+  const balanceCents = incomeCents - grossExpenseCents + expenseReductionCents;
 
   return {
     balanceCents,
@@ -503,7 +508,7 @@ function hasPeriodData(
     }
 
     if (entry.origin === "accountBalanceAdjustment") return false;
-    if (metric === "balance") return true;
+    if (metric === "balance") return entry.type !== "transfer";
     if (metric === "expenses") return entry.type === "expense" || isExpenseReduction(entry);
     return entry.type === "income" && !isExpenseReduction(entry);
   });
@@ -947,18 +952,8 @@ function resolvePositiveGroupCents(
 export const dashboardAttentionKinds = ["invoice", "bill", "task", "budget", "inbox"] as const;
 export type DashboardAttentionKind = (typeof dashboardAttentionKinds)[number];
 
-export const dashboardAttentionSeverities = ["critical", "warning", "info"] as const;
-export type DashboardAttentionSeverity = (typeof dashboardAttentionSeverities)[number];
-
-/** Number of days ahead in which an open bill, invoice or task is considered due soon. */
-export const dashboardAttentionDueSoonDays = 7;
-
-/** Last due date, inclusive, that still counts as due soon on `today`. */
-export function getDashboardAttentionDueThroughDate(today: string) {
-  const date = new Date(`${today}T00:00:00.000Z`);
-  date.setUTCDate(date.getUTCDate() + dashboardAttentionDueSoonDays);
-  return date.toISOString().slice(0, 10);
-}
+export const dashboardAttentionSeverities = attentionSeverities;
+export type DashboardAttentionSeverity = AttentionSeverity;
 
 export type DashboardAttentionInvoiceCandidate = {
   cardId: string;
@@ -1021,35 +1016,16 @@ export type DashboardAttentionItem = {
   period: string | null;
 };
 
-const severityRank: Record<DashboardAttentionSeverity, number> = {
-  critical: 0,
-  warning: 1,
-  info: 2,
-};
-
-function daysBetween(from: string, to: string) {
-  const millisecondsPerDay = 86_400_000;
-  return Math.round(
-    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / millisecondsPerDay,
-  );
-}
-
-function resolveDueSeverity(
-  daysUntilDue: number,
-  overdue: boolean,
-): DashboardAttentionSeverity | null {
-  if (overdue || daysUntilDue < 0) return "critical";
-  if (daysUntilDue <= dashboardAttentionDueSoonDays) return "warning";
-  return null;
-}
-
 /**
  * Collects what needs the user's action on the dashboard: overdue or soon-due invoices, bills and
  * tasks, budgets near, at or over their limit and pending inbox captures, ordered from the most to
- * the least urgent.
+ * the least urgent. Due windows, severities and budget amounts follow the same attention rules as
+ * the notification center, so both surfaces agree.
  */
 export function buildDashboardAttentionItems(input: {
   today: string;
+  /** The user's due-soon window, shared with the notification center. */
+  dueSoonDays: number;
   invoices: readonly DashboardAttentionInvoiceCandidate[];
   bills: readonly DashboardAttentionBillCandidate[];
   tasks: readonly DashboardAttentionTaskCandidate[];
@@ -1060,19 +1036,22 @@ export function buildDashboardAttentionItems(input: {
 
   for (const invoice of input.invoices) {
     if (invoice.status === "paid" || toCents(invoice.remainingAmount) <= 0) continue;
-    const daysUntilDue = daysBetween(input.today, invoice.dueDate);
-    const severity = resolveDueSeverity(daysUntilDue, invoice.status === "overdue");
-    if (!severity) continue;
+    const status = resolveAttentionDueStatus({
+      today: input.today,
+      dueDate: invoice.dueDate,
+      dueSoonDays: input.dueSoonDays,
+    });
+    if (!status) continue;
     items.push({
       id: `invoice:${invoice.cardId}:${invoice.period}`,
       kind: "invoice",
-      severity,
+      severity: getDueAttentionSeverity(status),
       title: invoice.cardName,
       logo: invoice.logo ?? null,
       categoryIcon: null,
       amount: invoice.remainingAmount,
       dueDate: invoice.dueDate,
-      daysUntilDue,
+      daysUntilDue: getDaysUntilDue(input.today, invoice.dueDate),
       count: null,
       usagePercentage: null,
       budgetStatus: null,
@@ -1083,19 +1062,22 @@ export function buildDashboardAttentionItems(input: {
 
   for (const bill of input.bills) {
     if (bill.isSettled || bill.status === "paid") continue;
-    const daysUntilDue = daysBetween(input.today, bill.dueDate);
-    const severity = resolveDueSeverity(daysUntilDue, bill.status === "overdue");
-    if (!severity) continue;
+    const status = resolveAttentionDueStatus({
+      today: input.today,
+      dueDate: bill.dueDate,
+      dueSoonDays: input.dueSoonDays,
+    });
+    if (!status) continue;
     items.push({
       id: `bill:${bill.id}`,
       kind: "bill",
-      severity,
+      severity: getDueAttentionSeverity(status),
       title: bill.name,
       logo: null,
       categoryIcon: bill.categoryIcon ?? null,
       amount: bill.amount,
       dueDate: bill.dueDate,
-      daysUntilDue,
+      daysUntilDue: getDaysUntilDue(input.today, bill.dueDate),
       count: null,
       usagePercentage: null,
       budgetStatus: null,
@@ -1105,19 +1087,22 @@ export function buildDashboardAttentionItems(input: {
   }
 
   for (const task of input.tasks) {
-    const daysUntilDue = daysBetween(input.today, task.dueDate);
-    const severity = resolveDueSeverity(daysUntilDue, false);
-    if (!severity) continue;
+    const status = resolveAttentionDueStatus({
+      today: input.today,
+      dueDate: task.dueDate,
+      dueSoonDays: input.dueSoonDays,
+    });
+    if (!status) continue;
     items.push({
       id: `task:${task.id}`,
       kind: "task",
-      severity,
+      severity: getDueAttentionSeverity(status),
       title: task.title,
       logo: null,
       categoryIcon: null,
       amount: null,
       dueDate: task.dueDate,
-      daysUntilDue,
+      daysUntilDue: getDaysUntilDue(input.today, task.dueDate),
       count: null,
       usagePercentage: null,
       budgetStatus: null,
@@ -1131,11 +1116,11 @@ export function buildDashboardAttentionItems(input: {
     items.push({
       id: `budget:${budget.id}`,
       kind: "budget",
-      severity: budget.status === "exceeded" ? "warning" : "info",
+      severity: getBudgetAttentionSeverity(budget.status),
       title: budget.categoryName,
       logo: null,
       categoryIcon: budget.categoryIcon ?? null,
-      amount: budget.status === "exceeded" ? budget.exceededAmount : null,
+      amount: getBudgetAttentionAmount(budget),
       dueDate: null,
       daysUntilDue: null,
       count: null,
@@ -1165,11 +1150,5 @@ export function buildDashboardAttentionItems(input: {
     });
   }
 
-  return items.sort(
-    (left, right) =>
-      severityRank[left.severity] - severityRank[right.severity] ||
-      (left.daysUntilDue ?? Number.POSITIVE_INFINITY) -
-        (right.daysUntilDue ?? Number.POSITIVE_INFINITY) ||
-      (right.amount ?? 0) - (left.amount ?? 0),
-  );
+  return items.sort(compareAttentionPriority);
 }

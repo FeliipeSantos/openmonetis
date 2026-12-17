@@ -23,6 +23,26 @@ urgentes ordenadas por gravidade.
     ordens já salvas.
   - `DELETE /dashboard/preferences` remove a personalização e restaura o layout padrão.
 
+## Ações rápidas
+
+No computador, as ações rápidas do topo (Receita, Despesa, Transferir e Anotação) ficam abertas por
+padrão. O botão no fim da barra a recolhe num único botão **+**, no mesmo lugar; clicado de novo, ele
+gira para **×** e a barra se desenrola dele para a esquerda. A escolha é salva por usuário em
+`dashboardQuickActionsExpanded` (`GET`/`PATCH /preferences`, coluna
+`dashboard_quick_actions_expanded`, padrão `true`). No celular as ações continuam sempre visíveis,
+em cartões.
+
+## Fundo colorido do topo
+
+O topo da Visão geral tem um fundo colorido com um pontilhado discreto: pontinhos um pouco mais
+claros que a própria cor, que somem junto com ela. No modo claro, a cor do tema fica
+cheia atrás da barra de navegação, que fica transparente sobre ela, e se desfaz logo abaixo do
+cabeçalho. No modo escuro, o fundo usa um azul noturno suave em vez da cor do tema.
+
+A opção **Fundo colorido na Visão geral**, em Ajustes > Preferências > Aparência, desliga esse
+fundo e devolve à barra o material comum. Ela é salva em `dashboardAtmosphere`
+(`GET`/`PATCH /preferences`); os detalhes de aplicação estão em [Temas](themes.md).
+
 ## Regras contábeis do painel
 
 As regras puras ficam em `packages/domain/src/dashboard.ts`:
@@ -34,12 +54,20 @@ As regras puras ficam em `packages/domain/src/dashboard.ts`:
 - **Competência, caixa e projeção:**
   - `metrics`, `history` (6 meses), `expenseDistribution`, `categoryBreakdown` e `peopleExpenses`
     usam a competência do lançamento (boletos pelo mês de compra; cartão pelo período da fatura).
+  - `metrics.balance` (Resultado do mês) e o resultado de `history` são sempre
+    receitas menos despesas brutas, somando de volta estornos e reduções de fatura. Transferências
+    nunca entram nessa conta, nem quando uma das pontas é uma conta `excludeFromBalance`: guardar
+    dinheiro numa reserva não piora o mês e resgatá-lo não o melhora. Um mês só com transferências
+    não conta como dado anterior para o resultado.
   - `accounts` opera em regime de caixa (`accountingBasis: "cash"`, sem pendentes); `totalBalance`
     desconsidera contas marcadas como `excludeFromBalance`.
   - `metrics.projected` parte do saldo atual das contas incluídas no saldo total e soma movimentos
     ainda pendentes da pessoa administradora até o período consultado (incluindo parcelas pendentes
     de acordos de dívidas), descontando alocações já pagas de faturas
     (`invoice_payment_allocations`) para não subtrair uma fatura duas vezes.
+    Transferências pendentes de ou para contas `excludeFromBalance` alteram o saldo previsto, já
+    que o dinheiro sai ou entra no conjunto de contas consideradas. Por isso a variação do saldo
+    previsto entre dois meses pode diferir do Resultado do mês.
   - `paymentStatus` separa receitas e despesas do período entre `confirmed` (no cartão, fatura
     `paid`) e `pending`.
 - **Origens excluídas e reduções:**
@@ -55,19 +83,24 @@ As regras puras ficam em `packages/domain/src/dashboard.ts`:
 
 ## Painel Precisa de atenção
 
-`GET /dashboard/attention?period=YYYY-MM` reúne cinco fontes independentes (janela de alerta de
-**7 dias**, `dashboardAttentionDueSoonDays = 7`, usando a data atual no Brasil):
+`GET /dashboard/attention?period=YYYY-MM` reúne cinco fontes independentes. A janela de alerta é a
+preferência `notificationDueSoonDays` do usuário (1, 3, 5 ou 7 dias; padrão 5), a mesma da central
+de notificações, usando a data atual no Brasil. Se a preferência não puder ser lida, vale o padrão.
 
 | Fonte (`kind`) | O que entra | Gravidade (`severity`) |
 | --- | --- | --- |
-| `invoice` | Faturas do período ainda não pagas com saldo restante > 0 e vencimento em até 7 dias ou vencidas. | `critical` (vencida ou `< 0` dias) · `warning` (`0`–`7` dias) |
-| `bill` | Contas a pagar do período ainda pendentes com vencimento em até 7 dias ou vencidas. | `critical` (vencida ou `< 0` dias) · `warning` (`0`–`7` dias) |
-| `task` | Tarefas ativas (`notes` com `kind = "task"`) não concluídas com prazo até `hoje + 7 dias`, incluindo atrasadas de qualquer mês. | `critical` (atrasada) · `warning` (`0`–`7` dias) |
-| `budget` | Orçamentos do período fora de `onTrack`. | `warning` (`exceeded`) · `info` (`warning` e `reached`) |
+| `invoice` | Faturas do período ainda não pagas com saldo restante > 0 e vencimento dentro da janela ou vencidas. | `critical` (vencida) · `warning` (dentro da janela) |
+| `bill` | Contas a pagar do período ainda pendentes com vencimento dentro da janela ou vencidas. | `critical` (vencida) · `warning` (dentro da janela) |
+| `task` | Tarefas ativas (`notes` com `kind = "task"`) não concluídas com prazo até `hoje + janela`, incluindo atrasadas de qualquer mês. | `critical` (atrasada) · `warning` (dentro da janela) |
+| `budget` | Orçamentos do período fora de `onTrack`. `amount` é só o valor acima do limite, quando estourado. | `warning` (`exceeded`) · `info` (`warning` e `reached`) |
 | `inbox` | Um item consolidado quando há capturas pendentes na Caixa de entrada (`pendingCount > 0`). | `info` |
 
-- **Ordenação:** gravidade (`critical` → `warning` → `info`), depois `daysUntilDue` crescente (mais
-  atrasado ou mais próximo primeiro) e, em empate, maior `amount`.
+- **Regras compartilhadas:** janela, gravidade, valor destacado do orçamento e ordenação vêm de
+  `packages/domain/src/attention.ts`, usado também pela central de notificações. As duas telas
+  sempre concordam sobre o que é urgente; a central ainda olha meses vizinhos e inclui lançamentos
+  compartilhados por outras pessoas, enquanto o painel fica no mês navegado.
+- **Ordenação:** gravidade (`critical` → `warning` → `info`), depois vencimento mais antigo (itens
+  sem vencimento por último) e, em empate, maior `amount`.
 - **Resiliência:** as 5 fontes rodam com `Promise.allSettled`. Se alguma fonte falhar, a resposta
   mantém as demais e informa os tipos indisponíveis em `unavailableSources`; só retorna `500` se
   todas falharem.

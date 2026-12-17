@@ -24,7 +24,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { formatMetricChangePercent, formatProjectedMetricHelp } from "../dashboard.presentation";
+import {
+  formatMetricChangePercent,
+  formatProjectedMetricHelp,
+  isMonthClosedInTheBlack,
+} from "../dashboard.presentation";
+import { useClosedMonthSheen } from "../useClosedMonthSheen";
 
 type MetricKey = "balance" | "expenses" | "income" | "projected";
 
@@ -62,7 +67,7 @@ const cards: Array<{
     key: "balance",
     label: "Resultado do mês",
     description: "Receitas menos despesas",
-    help: "Receitas menos despesas atribuídas a você no mês selecionado, incluindo recorrências previstas.",
+    help: "Receitas menos despesas atribuídas a você no mês selecionado, incluindo recorrências previstas. Transferências entre suas contas não entram nesta conta.",
     icon: Scale,
     iconClassName: "text-muted-foreground",
     invertTrend: false,
@@ -83,6 +88,8 @@ export function DashboardMetrics({ metrics }: { metrics: DashboardMetricsOutput 
     metrics.projected.current,
     metrics.projected.previous,
   );
+  const isClosedInTheBlack = isMonthClosedInTheBlack(metrics.period, metrics.balance.current);
+  const shouldShine = useClosedMonthSheen(metrics.period, isClosedInTheBlack);
   return (
     <section aria-labelledby="dashboard-metrics-title">
       <h2 className="sr-only" id="dashboard-metrics-title">
@@ -103,7 +110,11 @@ export function DashboardMetrics({ metrics }: { metrics: DashboardMetricsOutput 
           </CardHeader>
           <CardContent className="px-5">
             <div className="grid gap-3">
-              <MoneyValue amount={metrics.projected.current} className="kpi-value text-[2.5rem]" />
+              <MoneyValue
+                amount={metrics.projected.current}
+                className="kpi-value text-[2.5rem]"
+                rolling
+              />
               <MetricComparison
                 subtle
                 hasPreviousData={metrics.projected.hasPreviousData}
@@ -139,6 +150,7 @@ export function DashboardMetrics({ metrics }: { metrics: DashboardMetricsOutput 
           const comparison = compareDashboardMetric(metric.current, metric.previous);
           const help =
             card.key === "projected" ? formatProjectedMetricHelp(metrics.period) : card.help;
+          const isResultInTheBlack = card.key === "balance" && isClosedInTheBlack;
 
           return (
             <StatCard
@@ -161,7 +173,14 @@ export function DashboardMetrics({ metrics }: { metrics: DashboardMetricsOutput 
                   </Link>
                 ) : null
               }
-              caption={card.description}
+              caption={
+                isResultInTheBlack ? (
+                  <span className="font-medium text-success">Mês fechado no azul</span>
+                ) : (
+                  card.description
+                )
+              }
+              className={isResultInTheBlack ? "relative" : undefined}
               icon={<card.icon className={card.iconClassName} />}
               key={card.key}
               label={
@@ -173,7 +192,7 @@ export function DashboardMetrics({ metrics }: { metrics: DashboardMetricsOutput 
                   />
                 </>
               }
-              value={<MoneyValue amount={metric.current} />}
+              value={<MoneyValue amount={metric.current} rolling />}
             >
               <MetricComparison
                 hasPreviousData={metric.hasPreviousData}
@@ -181,6 +200,14 @@ export function DashboardMetrics({ metrics }: { metrics: DashboardMetricsOutput 
                 previous={metric.previous}
                 comparison={comparison}
               />
+              {isResultInTheBlack && shouldShine ? (
+                // One light sweep across the card, the first time this closed month is shown.
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 animate-[sheen-sweep_1.1s_cubic-bezier(0.77,0,0.175,1)_400ms_both] bg-linear-to-r from-transparent via-success/18 to-transparent motion-reduce:hidden"
+                  key={metrics.period}
+                />
+              ) : null}
             </StatCard>
           );
         })}
