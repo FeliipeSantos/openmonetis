@@ -28,7 +28,7 @@
 }
 
 /*
- * Absolutely dark, after Claude Dark; it also paints the menus over Absolutely light. Menus sit a
+ * Absolutely dark, after Claude Dark; it also paints the bulk action dock over Absolutely light. Menus sit a
  * step lighter than cards, so a menu opened over a card stays apart from it.
  */
 [data-palette="absolutely-dark"],

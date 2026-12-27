@@ -98,6 +98,7 @@ para a lista completa.
 | Despesas parceladas: selo "N antecipadas" no card e "Próxima" somando as parcelas antecipadas para o mesmo mês. Desde a v0.23.0 o "Termina em" real, o mês de origem nos detalhes e o campo `originalPeriod` são do upstream | `installments.ts` no domain (`nextAmount`, `nextInstallmentCount`, `anticipatedInstallmentCount`, a partir de `originalPeriod`), `installment-group-card.tsx` | — |
 | Compromissos/Comprometimento do mês contam a parcela do mês das receitas parceladas, batendo com "Suas receitas" | `commitments.repository.ts` (`listSingleEntriesForUser`), `docs/commitments.md` | — |
 | Widgets da Visão geral sem rolagem horizontal com nomes longos (`grid-cols-1` na coluna de texto de cada linha) | `installment-expenses-widget.tsx`, `budgets-widget.tsx`, `goals-widget.tsx`, `invoices-widget.tsx`, `people-widget.tsx`, `category-breakdown-widget.tsx`, `dashboard-monthly-insight.tsx`, `expense-distribution-list.tsx` | — |
+| Menus, listas e popovers seguem o tema claro (o upstream os deixa sempre escuros); a barra de ações em lote continua escura | `components/ui/{popover,select,dropdown-menu,hover-card}.tsx` (sem a classe `dark`), `styles/palettes.css`, `palette-contrast.spec.ts` | — |
 | Logo "Nubank Chroma" renomeada para "Nubank Croma" (só o nome exibido; o arquivo continua `nubank_chroma.png`) | `apps/web/src/lib/logo-catalog.ts` | `6b21c27` |
 
 ## 3. Migrações de banco do fork
@@ -172,6 +173,7 @@ atenção, mesmo quando o Git juntar sem conflito.
 | `packages/db/src/schema.ts`, `drizzle/meta/_journal.json` | Colunas e migrações do fork | Ver a [seção 3](#3-migrações-de-banco-do-fork) |
 | `packages/domain/src/dashboard.ts`, `packages/validators/src/dashboard.ts` | Campo `subcategories` no detalhamento por categoria | Manter o campo e o teste `category breakdown totals each subcategory` |
 | `components/ui/popover.tsx` | Prop `anchor` usada pelas sugestões | Manter a prop |
+| `components/ui/{popover,select,dropdown-menu,hover-card}.tsx` | O fork tirou a classe `dark` fixa | Manter sem `dark` no conteúdo flutuante |
 | `CHANGELOG.md` | Os dois lados escrevem em `Unreleased` | Manter as entradas do fork em `Unreleased` e as versões do upstream abaixo |
 | `*.presentation.test.ts` | Os dois lados acrescentam testes | Manter os dois conjuntos |
 

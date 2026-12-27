@@ -7,7 +7,7 @@ import { darkPalettes, lightPalettes } from "@openmonetis/domain/preferences";
  * Every palette the account can choose must exist in CSS, or choosing it leaves the screen in the
  * fallback colours with no error anywhere. These tests read the palette stylesheets the way the
  * browser scopes them: `[data-palette="<palette>-<mode>"]`, plus `[data-palette="<palette>-light"]
- * .dark` for the menus over a light palette, which are always dark.
+ * .dark` for the bulk action dock over a light palette, which is always dark.
  */
 
 const palettesDirectory = new URL("./palettes/", import.meta.url);

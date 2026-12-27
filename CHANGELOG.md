@@ -208,6 +208,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Temas claros: listas de seleção, sugestões, menus, calendários e cartões flutuantes passam a
+  usar as cores do tema escolhido. Antes abriam sempre com o visual escuro.
 - Celular: ao digitar a descrição de um lançamento, as sugestões de lançamentos anteriores aparecem
   logo abaixo do campo (até 5), como no computador; a lupa continua abrindo a busca completa.
 - Acertos e Extrato da pessoa: a parte dela registrada no pagamento da fatura ("Registrar parte

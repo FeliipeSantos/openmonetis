@@ -61,9 +61,9 @@ falhar, a página volta ao tema salvo e mostra um aviso.
    arquivo em `palettes.css`. Cada tema declara suas próprias cores no escopo
    `[data-palette="<tema>-<modo>"]`. Os tokens derivados (material, destaque, foco) vêm de
    `palettes/openmonetis.css` e não precisam ser repetidos.
-3. **Menus de um tema claro.** Menus e listas abertas usam sempre as cores escuras. Um tema claro
-   também declara `[data-palette="<tema>-light"] .dark`, normalmente no mesmo bloco da versão
-   escura da família.
+3. **Escopo escuro de um tema claro.** Menus e listas abertas seguem o tema do aplicativo, mas a
+   barra de ações em lote de Lançamentos é sempre escura. Por isso, um tema claro também declara
+   `[data-palette="<tema>-light"] .dark`, normalmente no mesmo bloco da versão escura da família.
 4. **Cor da barra de status.** Adicione a primária do tema, em hex, a `browserThemeColors` em
    `apps/web/src/lib/browser-theme-colors.ts`; o TypeScript aponta a ausência e
    `palette-contrast.spec.ts` confere o valor.

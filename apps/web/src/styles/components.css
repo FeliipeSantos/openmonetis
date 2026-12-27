@@ -96,7 +96,7 @@
  * hairline at rest and `--input-hover` under the pointer. Focus, error and open states keep their
  * own colours on each control. Light palettes let a little canvas through the field; OpenMonetis
  * light paints it the white of the card or dialog around it, and dark scopes (dark palettes and
- * the popups over a light one) leave it clear.
+ * the bulk action dock over a light one) leave it clear.
  */
 :root,
 [data-palette] {
@@ -118,8 +118,8 @@
  * Controls that paint themselves with the canvas (outline buttons, also when a menu or sheet
  * trigger renders them, the active tab, the switch thumb) take the white of the surfaces instead,
  * so they read as part of the same layer.
- * Only the variable changes: hover, pressed and open states keep their own colours. Popups over
- * the light palette are dark and keep theirs.
+ * Only the variable changes: hover, pressed and open states keep their own colours. The bulk
+ * action dock is dark over the light palette and keeps its own.
  */
 :where(:root:not([data-palette]), [data-palette="openmonetis-light"])
 :where(

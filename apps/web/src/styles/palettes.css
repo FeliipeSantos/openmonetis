@@ -50,8 +50,8 @@
 }
 
 /*
- * Popups always render with `.dark` tokens, so the menu shadow follows the app theme on the root
- * element instead: the darker canvas needs a denser shadow to keep the same lift.
+ * The menu shadow follows the app theme on the root element: the darker canvas needs a denser
+ * shadow to keep the same lift.
  */
 :root.dark {
   --menu-shadow: 0 2px 6px oklch(0% 0 0 / 0.2), 0 16px 40px -6px oklch(0% 0 0 / 0.5);
@@ -67,6 +67,17 @@
 ) {
   --popover: var(--popover-field);
   --material: color-mix(in srgb, var(--popover-field) 86%, transparent);
+}
+
+/* Over a light theme popups are opaque sheets, so the form behind never shows through a list. */
+:root:not(.dark)
+:is(
+  [data-slot="select-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="hover-card-content"]
+) {
+  --material: var(--popover);
 }
 
 /*

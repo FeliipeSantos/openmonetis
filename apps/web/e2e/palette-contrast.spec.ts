@@ -65,10 +65,13 @@ test("every palette keeps text and chart contrast", async ({ page }) => {
       if (!context) throw new Error("Canvas 2D is unavailable");
 
       const page = document.createElement("div");
-      // Menus are always dark; over a light palette they take its dark family's colours.
+      // The bulk action dock is always dark; over a light palette it takes its dark family's colours.
+      const dock = document.createElement("div");
+      dock.className = "dark";
+      // Menus and lists follow the app theme.
       const menu = document.createElement("div");
-      menu.className = "dark";
-      document.body.append(page, menu);
+      menu.dataset.slot = "popover-content";
+      document.body.append(page, dock, menu);
 
       /** The token as an opaque sRGB colour, composed over `surface` when it is translucent. */
       function resolve(element: HTMLElement, token: string, surface?: string) {
@@ -142,19 +145,22 @@ test("every palette keeps text and chart contrast", async ({ page }) => {
           );
         }
 
-        const popover = resolve(menu, "popover", resolve(menu, "background"));
-        for (const token of ["foreground", "muted-foreground"]) {
-          check(
-            `menu ${token} on popover`,
-            contrast(resolve(menu, token, popover), popover),
-            textContrast,
-          );
+        for (const [name, element] of Object.entries({ dock, menu })) {
+          const popover = resolve(element, "popover", resolve(element, "background"));
+          for (const token of ["foreground", "muted-foreground"]) {
+            check(
+              `${name} ${token} on popover`,
+              contrast(resolve(element, token, popover), popover),
+              textContrast,
+            );
+          }
         }
       }
 
       root.className = original.className;
       if (original.palette) root.dataset.palette = original.palette;
       page.remove();
+      dock.remove();
       menu.remove();
       return failures;
     },
