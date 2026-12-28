@@ -1,0 +1,20 @@
+# Envio para o openhumis
+
+Recurso do fork. Depois de cada gravação bem-sucedida na API (site, celular ou Companion), o
+OpenMonetis envia as finanças da conta escolhida para o openhumis, que aplica só o que mudou.
+
+| Variável | Valor |
+| --- | --- |
+| `OPENHUMIS_WEBHOOK_URL` | `https://SEU-DOMINIO/api/v1/finance/openmonetis` |
+| `OPENHUMIS_WEBHOOK_SECRET` | o mesmo valor de `OPENMONETIS_WEBHOOK_SECRET` no openhumis (32 caracteres ou mais) |
+| `OPENHUMIS_WEBHOOK_EMAIL` | e-mail da conta do OpenMonetis a enviar; as outras contas nunca são enviadas |
+
+Sem as três, nada é enviado.
+
+- A resposta ao usuário não espera o envio, e uma falha nele não afeta o lançamento.
+- Gravações seguidas viram um envio só. Se nada mudou nas finanças, nada é enviado.
+- Falhas de rede ou do servidor são repetidas após 5 s, 30 s e 2 min. Como cada envio leva o estado
+  inteiro, o próximo lançamento também recupera um envio perdido.
+- O corpo é JSON compactado (gzip), assinado com HMAC-SHA256 nos cabeçalhos `x-openhumis-timestamp`
+  e `x-openhumis-signature`.
+- Falhas aparecem em `docker compose logs api`, com o prefixo `[openhumis]`.

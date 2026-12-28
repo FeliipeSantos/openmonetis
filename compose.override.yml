@@ -23,6 +23,11 @@ services:
       context: .
       target: api
     pull_policy: build
+    environment:
+      # Envia cada mudança para o openhumis (docs/openhumis-webhook.md). Vazio = desligado.
+      OPENHUMIS_WEBHOOK_URL: ${OPENHUMIS_WEBHOOK_URL:-}
+      OPENHUMIS_WEBHOOK_SECRET: ${OPENHUMIS_WEBHOOK_SECRET:-}
+      OPENHUMIS_WEBHOOK_EMAIL: ${OPENHUMIS_WEBHOOK_EMAIL:-}
 
   recurring-worker:
     image: openmonetis-custom-api:local

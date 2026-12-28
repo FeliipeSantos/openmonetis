@@ -9,6 +9,7 @@ import { auth, authConfiguration, createMobileSession } from "./auth";
 import { requireAuth } from "./middlewares/auth";
 import { createRequireDeviceToken } from "./middlewares/device-auth";
 import { errorHandler, notFoundHandler } from "./middlewares/errors";
+import { createOpenhumisNotifier } from "./middlewares/openhumis";
 import {
   createMutationRateLimit,
   privateCache,
@@ -54,6 +55,10 @@ import { invoicesRepository } from "./repositories/invoices.repository";
 import { mobilePairingRepository } from "./repositories/mobile-pairing.repository";
 import { notesRepository } from "./repositories/notes.repository";
 import { notificationsRepository } from "./repositories/notifications.repository";
+import {
+  exportFinancesForOpenhumis,
+  findUserIdByEmail,
+} from "./repositories/openhumis-export.repository";
 import {
   findAdminPersonByUserId,
   findPersonByIdForUser,
@@ -160,6 +165,7 @@ import { createInvoicesService } from "./services/invoices.service";
 import { createMobilePairingService } from "./services/mobile-pairing.service";
 import { createNotesService } from "./services/notes.service";
 import { createNotificationsService } from "./services/notifications.service";
+import { createOpenhumisWebhook } from "./services/openhumis-webhook.service";
 import { createPeopleService } from "./services/people.service";
 import { createPersonConnectionsService } from "./services/person-connections.service";
 import { createPersonReportsService } from "./services/person-reports.service";
@@ -541,7 +547,16 @@ function createApiMutationRateLimit(
   });
 }
 
+const openhumisWebhook = createOpenhumisWebhook({
+  url: process.env.OPENHUMIS_WEBHOOK_URL,
+  secret: process.env.OPENHUMIS_WEBHOOK_SECRET,
+  email: process.env.OPENHUMIS_WEBHOOK_EMAIL,
+  findUserId: findUserIdByEmail,
+  loadExport: exportFinancesForOpenhumis,
+});
+
 app.use("*", securityHeaders);
+app.use("*", createOpenhumisNotifier(openhumisWebhook));
 
 app.use(
   "*",
