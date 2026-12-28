@@ -4,7 +4,10 @@ import { gzipSync } from "node:zlib";
 
 export type OpenhumisWebhook = { notify(userId: string): void; idle(): Promise<void> };
 
+type OpenhumisFile = { name: string; content: Uint8Array };
+
 const requestTimeoutMs = 30_000;
+const fileTimeoutMs = 120_000;
 const minimumSecretLength = 32;
 
 /**
@@ -18,6 +21,8 @@ export function createOpenhumisWebhook(input: {
   email: string | undefined;
   findUserId(email: string): Promise<string | null>;
   loadExport(userId: string): Promise<unknown>;
+  /** An attachment that openhumis asked for; null when it is gone. */
+  loadFile(attachmentId: string, userId: string): Promise<OpenhumisFile | null>;
   fetch?: typeof fetch;
   retryDelaysMs?: number[];
   /** Writes this close together become one delivery. */
@@ -38,30 +43,67 @@ export function createOpenhumisWebhook(input: {
   let running: Promise<void> | null = null;
   let lastSent = "";
 
+  function sign(content: Uint8Array | string) {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac("sha256", secret as string)
+      .update(`${timestamp}.`)
+      .update(content)
+      .digest("hex");
+    return {
+      "x-openhumis-timestamp": timestamp,
+      "x-openhumis-signature": `sha256=${signature}`,
+    };
+  }
+
+  /** Same answer as deliver. The signature covers the query and the content's hash. */
+  async function deliverFile(userId: string, id: string, transactionId: string) {
+    const file = await input.loadFile(id, userId);
+    if (!file) return true;
+    const query = `?${new URLSearchParams({ id, transaction: transactionId, name: file.name })}`;
+    const sha256 = createHash("sha256").update(file.content).digest("hex");
+    const response = await send(`${url}/attachments${query}`, {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(fileTimeoutMs),
+      headers: {
+        "content-type": "application/octet-stream",
+        "x-openhumis-content-sha256": sha256,
+        ...sign(`${query}\n${sha256}`),
+      },
+      body: file.content as Uint8Array<ArrayBuffer>,
+    });
+    if (response.ok) {
+      await response.body?.cancel();
+      return true;
+    }
+    const reason = (await response.text()).slice(0, 300);
+    console.error(`[openhumis] o anexo foi recusado (${response.status}): ${reason}`);
+    return response.status < 500 && response.status !== 429;
+  }
+
   /** True when there is nothing left to do for this state; false asks for another try. */
   async function deliver(userId: string) {
     const json = JSON.stringify(await input.loadExport(userId));
     const fingerprint = createHash("sha256").update(json).digest("hex");
     if (fingerprint === lastSent) return true;
     const body = gzipSync(json);
-    const timestamp = String(Math.floor(Date.now() / 1000));
-    const signature = createHmac("sha256", secret as string)
-      .update(`${timestamp}.`)
-      .update(body)
-      .digest("hex");
     const response = await send(url as string, {
       method: "POST",
       redirect: "manual",
       signal: AbortSignal.timeout(requestTimeoutMs),
       headers: {
         "content-type": "application/gzip",
-        "x-openhumis-timestamp": timestamp,
-        "x-openhumis-signature": `sha256=${signature}`,
+        ...sign(body),
       },
       body,
     });
     if (response.ok) {
-      await response.body?.cancel();
+      const answer = (await response.json().catch(() => null)) as { files?: unknown } | null;
+      for (const file of Array.isArray(answer?.files) ? answer.files : []) {
+        // Something new was written: it goes first, and its answer asks for the files again.
+        if (pending) return true;
+        if (!(await deliverFile(userId, String(file.id), String(file.transactionId)))) return false;
+      }
       lastSent = fingerprint;
       return true;
     }

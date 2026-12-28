@@ -17,4 +17,6 @@ Sem as três, nada é enviado.
   inteiro, o próximo lançamento também recupera um envio perdido.
 - O corpo é JSON compactado (gzip), assinado com HMAC-SHA256 nos cabeçalhos `x-openhumis-timestamp`
   e `x-openhumis-signature`.
+- Observações vão com o lançamento. Os anexos vão logo depois, um por vez, para o mesmo endereço
+  com `/attachments` no fim: o openhumis responde a cada envio quais ainda não tem.
 - Falhas aparecem em `docker compose logs api`, com o prefixo `[openhumis]`.

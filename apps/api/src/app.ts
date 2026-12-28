@@ -553,6 +553,15 @@ const openhumisWebhook = createOpenhumisWebhook({
   email: process.env.OPENHUMIS_WEBHOOK_EMAIL,
   findUserId: findUserIdByEmail,
   loadExport: exportFinancesForOpenhumis,
+  async loadFile(attachmentId, userId) {
+    const attachment = await attachmentsRepository.findForUser(attachmentId, userId);
+    if (!attachment) return null;
+    const { url } = await attachmentsService.getDownloadUrl(attachmentId, userId, "attachment");
+    const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+    if (!response.ok)
+      throw new Error(`o armazenamento respondeu ${response.status} ao ler um anexo`);
+    return { name: attachment.fileName, content: await response.bytes() };
+  },
 });
 
 app.use("*", securityHeaders);

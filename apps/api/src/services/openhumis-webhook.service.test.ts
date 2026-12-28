@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import { Hono } from "hono";
@@ -9,18 +9,24 @@ import { createOpenhumisWebhook } from "./openhumis-webhook.service";
 
 const secret = "s".repeat(32);
 
-function setup(statuses: number[] = []) {
+function setup(statuses: number[] = [], files: { id: string; transactionId: string }[] = []) {
   const state = { value: 1 };
-  const sent: { body: Buffer; headers: Record<string, string> }[] = [];
+  const sent: { url: string; body: Buffer; headers: Record<string, string> }[] = [];
   const webhook = createOpenhumisWebhook({
     url: "https://openhumis.test/hook",
     secret,
     email: "me@example.com",
     findUserId: async () => "me",
     loadExport: async () => ({ value: state.value }),
-    fetch: (async (_url: string, init: RequestInit) => {
-      sent.push({ body: init.body as Buffer, headers: init.headers as Record<string, string> });
-      return new Response("{}", { status: statuses.shift() ?? 200 });
+    loadFile: async (id) =>
+      id === "gone" ? null : { name: "nota ção.pdf", content: Buffer.from("%PDF-1") },
+    fetch: (async (url: string, init: RequestInit) => {
+      sent.push({
+        url,
+        body: init.body as Buffer,
+        headers: init.headers as Record<string, string>,
+      });
+      return new Response(JSON.stringify({ files }), { status: statuses.shift() ?? 200 });
     }) as typeof fetch,
     retryDelaysMs: [1, 1],
     settleMs: 5,
@@ -46,6 +52,39 @@ test("writes close together become one signed delivery, and an unchanged state n
   assert.equal(sent.length, 1);
 });
 
+test("files asked for in the answer follow, signed by their query and hash", async () => {
+  const { sent, webhook } = setup(
+    [],
+    [
+      { id: "gone", transactionId: "t" },
+      { id: "a", transactionId: "t" },
+    ],
+  );
+  webhook.notify("me");
+  await webhook.idle();
+  assert.equal(sent.length, 2);
+  const { pathname, search, searchParams } = new URL(sent[1].url);
+  assert.equal(pathname, "/hook/attachments");
+  assert.deepEqual(
+    [searchParams.get("id"), searchParams.get("transaction"), searchParams.get("name")],
+    ["a", "t", "nota ção.pdf"],
+  );
+  const headers = sent[1].headers;
+  const sha256 = createHash("sha256").update("%PDF-1").digest("hex");
+  const expected = createHmac("sha256", secret)
+    .update(`${headers["x-openhumis-timestamp"]}.${search}\n${sha256}`)
+    .digest("hex");
+  assert.equal(headers["x-openhumis-content-sha256"], sha256);
+  assert.equal(headers["x-openhumis-signature"], `sha256=${expected}`);
+});
+
+test("a file that fails is tried again with the state", async () => {
+  const { sent, webhook } = setup([200, 502, 200, 200], [{ id: "a", transactionId: "t" }]);
+  webhook.notify("me");
+  await webhook.idle();
+  assert.equal(sent.length, 4);
+});
+
 test("other accounts are never sent", async () => {
   const { sent, webhook } = setup();
   webhook.notify("someone-else");
@@ -65,7 +104,11 @@ test("server failures are tried again, refusals are not", async () => {
 });
 
 test("without configuration, or with a short secret, it is off", () => {
-  const rest = { findUserId: async () => null, loadExport: async () => null };
+  const rest = {
+    findUserId: async () => null,
+    loadExport: async () => null,
+    loadFile: async () => null,
+  };
   assert.equal(
     createOpenhumisWebhook({ url: undefined, secret: undefined, email: undefined, ...rest }),
     null,

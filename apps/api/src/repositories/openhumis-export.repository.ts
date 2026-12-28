@@ -37,7 +37,11 @@ SELECT json_build_object(
     FROM invoices WHERE user_id = $1::uuid),
   'payments', (SELECT coalesce(json_agg(json_build_object('id', id, 'cardId', card_id, 'period', period, 'accountId', account_id,
       'transactionId', transaction_id, 'amount', amount::text, 'paidAt', paid_at) ORDER BY paid_at), '[]')
-    FROM invoice_payments WHERE user_id = $1::uuid)
+    FROM invoice_payments WHERE user_id = $1::uuid),
+  'attachments', (SELECT coalesce(json_agg(json_build_object('id', a.id, 'transactionId', t.transaction_id, 'mimeType', a.mime_type,
+      'size', a.file_size) ORDER BY a.created_at, a.id, t.transaction_id), '[]')
+    FROM transaction_attachments t JOIN attachments a ON a.id = t.attachment_id
+    WHERE t.user_id = $1::uuid AND a.file_key = 'attachments/' || a.id)
 ) AS export`;
 
 export async function exportFinancesForOpenhumis(userId: string): Promise<unknown> {
