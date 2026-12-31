@@ -76,7 +76,6 @@ export function TransactionBasicFields({
   const showTime = values.condition !== "recurring";
   return (
     <section className="grid gap-4">
-      {mobile ? amountField : null}
       <form.Field
         name="name"
         validators={{ onChange: ({ value }) => validateTransactionName(value) }}
@@ -115,6 +114,8 @@ export function TransactionBasicFields({
           </FieldShell>
         )}
       </form.Field>
+
+      {mobile ? amountField : null}
 
       <div className={getTransactionDateRowClassName({ mobile: Boolean(mobile), showTime })}>
         <form.Field name="purchaseDate">

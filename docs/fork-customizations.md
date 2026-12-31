@@ -55,6 +55,7 @@ para a lista completa.
 
 | Alteração | Arquivos principais | Commit |
 | --- | --- | --- |
+| No celular, o formulário de lançamento começa pela Descrição, com o Valor logo abaixo (o upstream põe o Valor primeiro) | `transaction-basic-fields.tsx` (posição do `amountField`) | — |
 | No celular, sugestões de lançamentos anteriores aparecem abaixo da descrição enquanto se digita (até 5) | `establishment-input.tsx` (`inlineMatches`) | — |
 | Campos Categoria e Subcategoria lado a lado | `transaction-basic-fields.tsx`, `subcategory-picker.tsx`, `category-picker.tsx` | `8ef5e24` |
 | Sugestões de lançamentos anteriores ao digitar a descrição, preenchendo o formulário (despesa, receita e transferência, inclusive recorrências) | `establishment-input.tsx`, `useTransactionForm.ts`, `GET /transactions/suggestions`, `components/ui/popover.tsx` (prop `anchor`) | `8ef5e24`, `49038df`, `4319e72` |
