@@ -13,7 +13,7 @@ SELECT json_build_object(
       'limit', "limit"::text, 'closingDay', closing_day, 'closingOffsetDays', closing_offset_days, 'closingOffsetMode', closing_offset_mode,
       'closingDayNext', closing_day_purchases_next_invoice, 'dueDay', due_day) ORDER BY created_at), '[]')
     FROM cards WHERE user_id = $1::uuid),
-  'categories', (SELECT coalesce(json_agg(json_build_object('id', id, 'name', name, 'type', type, 'parentId', parent_id)), '[]')
+  'categories', (SELECT coalesce(json_agg(json_build_object('id', id, 'name', name, 'type', type, 'parentId', parent_id, 'icon', icon)), '[]')
     FROM categories WHERE user_id = $1::uuid),
   'people', (SELECT coalesce(json_agg(json_build_object('id', id, 'name', name, 'external', role = 'external')), '[]')
     FROM people WHERE user_id = $1::uuid),
