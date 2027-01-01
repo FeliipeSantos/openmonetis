@@ -83,10 +83,13 @@ export function createOpenhumisWebhook(input: {
 
   /** True when there is nothing left to do for this state; false asks for another try. */
   async function deliver(userId: string) {
-    const json = JSON.stringify(await input.loadExport(userId));
+    const exportedAt = Date.now();
+    const state = (await input.loadExport(userId)) as object;
+    const json = JSON.stringify(state);
     const fingerprint = createHash("sha256").update(json).digest("hex");
     if (fingerprint === lastSent) return true;
-    const body = gzipSync(json);
+    // Lets openhumis ignore a state older than the one it already has.
+    const body = gzipSync(JSON.stringify({ ...state, exportedAt }));
     const response = await send(url as string, {
       method: "POST",
       redirect: "manual",

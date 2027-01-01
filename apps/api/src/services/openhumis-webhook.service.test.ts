@@ -41,7 +41,9 @@ test("writes close together become one signed delivery, and an unchanged state n
   webhook.notify("me");
   await webhook.idle();
   assert.equal(sent.length, 1);
-  assert.deepEqual(JSON.parse(gunzipSync(sent[0].body).toString()), { value: 1 });
+  const { exportedAt, ...state } = JSON.parse(gunzipSync(sent[0].body).toString());
+  assert.deepEqual(state, { value: 1 });
+  assert.ok(Math.abs(Date.now() - exportedAt) < 60_000);
   const expected = createHmac("sha256", secret)
     .update(`${sent[0].headers["x-openhumis-timestamp"]}.`)
     .update(sent[0].body)

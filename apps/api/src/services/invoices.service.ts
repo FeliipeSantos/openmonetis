@@ -127,6 +127,8 @@ export type InvoicesRepository = {
     expectedDueDateRuleExcluded: boolean;
     remainingAmount: number;
     paymentCategoryId: string | null;
+    /** Ids chosen by openhumis, for a payment made there. */
+    ids?: { id: string; transactionId: string };
     note: string;
     allocations: { personId: string; amount: number }[];
     closingDate: string;
@@ -318,6 +320,7 @@ export function createInvoicesService(
       period: string,
       input: CreateInvoicePaymentInput,
       userId: string,
+      ids?: { id: string; transactionId: string },
     ): Promise<InvoicePaymentOutput> {
       if (input.paidAt > today())
         throw badRequest("Payment date cannot be in the future", "invoice_payment_date_future");
@@ -363,6 +366,7 @@ export function createInvoicesService(
       const paymentAccount = adminAmount > 0 ? context.account : null;
       const remainingAmount = money(invoice.remainingAmount - totalAmount);
       const payment = await repository.insertPayment({
+        ids,
         userId,
         cardId,
         cardName: context.card.name,

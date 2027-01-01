@@ -37,6 +37,7 @@ para a lista completa.
 | Imagens construídas a partir do fork e aviso de versão modificada | `compose.override.yml`, `README.md` | `39f1a58` |
 | Backups do banco da VPS fora do build do Docker | `.dockerignore` | `c558c5c` |
 | Envio de cada mudança para o openhumis por webhook ([detalhes](openhumis-webhook.md)); desligado sem as variáveis `OPENHUMIS_WEBHOOK_*` | `openhumis-webhook.service.ts`, `openhumis-export.repository.ts`, `middlewares/openhumis.ts`, `app.ts`, `compose.override.yml` | — |
+| Recebe na hora o que muda no openhumis ([detalhes](openhumis-webhook.md)) | `routes/openhumis-changes.ts`, `openhumis-changes.*.ts`, `openhumis-dates.ts`, `app.ts`, `invoices.service.ts`, `invoices.repository.ts` | — |
 
 ### Categorias
 

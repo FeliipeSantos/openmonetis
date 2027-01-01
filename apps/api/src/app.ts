@@ -55,6 +55,7 @@ import { invoicesRepository } from "./repositories/invoices.repository";
 import { mobilePairingRepository } from "./repositories/mobile-pairing.repository";
 import { notesRepository } from "./repositories/notes.repository";
 import { notificationsRepository } from "./repositories/notifications.repository";
+import * as openhumisChangesRepository from "./repositories/openhumis-changes.repository";
 import {
   exportFinancesForOpenhumis,
   findUserIdByEmail,
@@ -114,6 +115,7 @@ import { createInvoicesRoute } from "./routes/invoices";
 import { createMobileAuthRoute, createMobilePairingRoute } from "./routes/mobile-pairing";
 import { createNotesRoute } from "./routes/notes";
 import { createNotificationsRoute } from "./routes/notifications";
+import { createOpenhumisChangesRoute } from "./routes/openhumis-changes";
 import { createPeopleRoute } from "./routes/people";
 import { createPersonConnectionsRoute } from "./routes/person-connections";
 import { createPersonReportsRoute } from "./routes/person-reports";
@@ -165,6 +167,7 @@ import { createInvoicesService } from "./services/invoices.service";
 import { createMobilePairingService } from "./services/mobile-pairing.service";
 import { createNotesService } from "./services/notes.service";
 import { createNotificationsService } from "./services/notifications.service";
+import { createOpenhumisChangesService } from "./services/openhumis-changes.service";
 import { createOpenhumisWebhook } from "./services/openhumis-webhook.service";
 import { createPeopleService } from "./services/people.service";
 import { createPersonConnectionsService } from "./services/person-connections.service";
@@ -1070,6 +1073,19 @@ app.route("/inbox-rules", inboxRulesRoute);
 app.route("/notifications", notificationsRoute);
 app.route("/releases", releasesRoute);
 app.route("/api/inbox", companionInboxRoute);
+app.route(
+  "/openhumis",
+  createOpenhumisChangesRoute({
+    secret: process.env.OPENHUMIS_WEBHOOK_SECRET,
+    email: process.env.OPENHUMIS_WEBHOOK_EMAIL,
+    service: createOpenhumisChangesService(openhumisChangesRepository, invoicesService),
+    findUserId: findUserIdByEmail,
+    async loadExport(userId) {
+      const exportedAt = Date.now();
+      return { ...((await exportFinancesForOpenhumis(userId)) as object), exportedAt };
+    },
+  }),
+);
 
 app.openapi(
   {

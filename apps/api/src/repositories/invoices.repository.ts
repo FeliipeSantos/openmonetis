@@ -342,6 +342,7 @@ export const invoicesRepository = {
         const [movementRecord] = await tx
           .insert(transactions)
           .values({
+            id: data.ids?.transactionId,
             userId: data.userId,
             personId: data.adminPersonId,
             type: "expense",
@@ -376,6 +377,7 @@ export const invoicesRepository = {
       const [paymentRecord] = await tx
         .insert(invoicePayments)
         .values({
+          id: data.ids?.id,
           userId: data.userId,
           cardId: data.cardId,
           period: data.period,

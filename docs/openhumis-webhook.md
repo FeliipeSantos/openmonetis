@@ -20,3 +20,19 @@ Sem as três, nada é enviado.
 - Observações vão com o lançamento. Os anexos vão logo depois, um por vez, para o mesmo endereço
   com `/attachments` no fim: o openhumis responde a cada envio quais ainda não tem.
 - Falhas aparecem em `docker compose logs api`, com o prefixo `[openhumis]`.
+
+## Do openhumis para cá
+
+`POST /openhumis/changes` recebe o que foi lançado, alterado, pago ou excluído no openhumis. De fora,
+o endereço é `https://SEU-DOMINIO/api-proxy/openhumis/changes`, e é o openhumis que o usa, na
+variável `OPENMONETIS_CHANGES_URL`. Aqui não há variável nova: valem o segredo e o e-mail acima, e
+sem eles a rota responde 404.
+
+- A assinatura é a mesma do envio, e vale por 5 minutos.
+- Cada mudança é gravada sozinha: a que for recusada não impede as outras. Repetir um envio não
+  duplica nada.
+- A resposta traz as recusadas, com o motivo, e as finanças como ficaram, para os dois lados
+  terminarem iguais.
+- Um mês alterado sozinho divide a recorrência em partes. Se ele for para outro mês, ou outra
+  fatura, vira um lançamento avulso.
+- `openhumis-dates.ts` precisa continuar igual a `derivedId`, `ruleDates` e `addMonths` do openhumis.
